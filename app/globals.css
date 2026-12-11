@@ -1,0 +1,437 @@
+@import "tailwindcss";
+
+/* Quant design tokens. Two themes: "dev" (dark, default) and "light". */
+
+:root,
+[data-theme="light"] {
+  /* White + purple */
+  --bg: #f3f0fa;
+  --panel: #ffffff;
+  --panel-2: #f8f6fe;
+  --hover: #efe9fc;
+  --border: #e2dbf2;
+  --border-strong: #cfc4ec;
+  --text: #1d1530;
+  --muted: #675f80;
+  --faint: #a69fbd;
+  --accent: #7c3aed;
+  --accent-ink: #7c3aed;
+  --accent-fg: #ffffff;
+  --accent-soft: #efe7fd;
+  --ok: #16a34a;
+  --warn: #ca8a04;
+  --err: #dc2626;
+  /* Contribution calendar */
+  --day-empty: #efebf8;
+  --day-green: #22c55e;
+  --day-yellow: #facc15;
+  --day-blue: #3b82f6;
+  --day-red: #f87171;
+  --grid-dot: #e4def2;
+  --overlay: rgb(30 12 70 / 0.5);
+  --shadow: 0 1px 2px rgb(76 29 149 / 0.06), 0 10px 28px -10px rgb(76 29 149 / 0.22);
+  --promo-a: #7c3aed;
+  --promo-b: #e0457b;
+  color-scheme: light;
+}
+
+[data-theme="dev"] {
+  --bg: #08080a;
+  --panel: #141417;
+  --panel-2: #1b1b1f;
+  --hover: #222227;
+  --border: #29292f;
+  --border-strong: #37373e;
+  --text: #ededef;
+  --muted: #8b8b95;
+  --faint: #56565e;
+  --accent: #0d0530;
+  --accent-ink: #a99bff;
+  --accent-fg: #ffffff;
+  --accent-soft: #17142c;
+  --ok: #3fb96b;
+  --warn: #e3a52f;
+  --err: #f2555a;
+  --day-empty: #1b1b1f;
+  --day-green: #22c55e;
+  --day-yellow: #eab308;
+  --day-blue: #3b82f6;
+  --day-red: #dc4a4a;
+  --grid-dot: #1a1a1f;
+  --overlay: rgb(0 0 0 / 0.72);
+  --shadow: 0 0 0 1px rgb(255 255 255 / 0.02), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  --promo-a: #0d0530;
+  --promo-b: #5a3fd0;
+  color-scheme: dark;
+}
+
+/*
+ * Developer mode's accent (#0d0530) is a deep indigo that would vanish as text or thin lines on the
+ * near-black background. Surfaces keep the accent; text, borders and rings use the lighter --accent-ink.
+ * Plain (unlayered) rules, so they win over Tailwind's utilities.
+ */
+[data-theme="dev"] :is(.text-accent, .hover\:text-accent:hover, .group:hover .group-hover\:text-accent) {
+  color: var(--accent-ink);
+}
+[data-theme="dev"] :is(.border-accent, .hover\:border-accent:hover, .focus\:border-accent:focus, .group:hover .group-hover\:border-accent) {
+  border-color: var(--accent-ink);
+}
+[data-theme="dev"] :is(.border-accent\/60) {
+  border-color: color-mix(in srgb, var(--accent-ink) 60%, transparent);
+}
+[data-theme="dev"] :is(.hover\:border-accent\/50:hover) {
+  border-color: color-mix(in srgb, var(--accent-ink) 50%, transparent);
+}
+[data-theme="dev"] :is(.border-accent\/40) {
+  border-color: color-mix(in srgb, var(--accent-ink) 40%, transparent);
+}
+/* #0d0530 buttons sit on a near-black page: a thin outline keeps them visible. */
+[data-theme="dev"] .btn-primary {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-ink) 45%, transparent);
+}
+[data-theme="dev"] .btn-primary:hover {
+  filter: none;
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+[data-theme="dev"] .ring-accent {
+  --tw-ring-color: var(--accent-ink);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-hover: var(--hover);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-err: var(--err);
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, Consolas, monospace;
+  --shadow-pop: var(--shadow);
+  --color-overlay: var(--overlay);
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+  html {
+    background: var(--bg);
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 1px;
+  }
+  button {
+    cursor: pointer;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 10px;
+    border: 3px solid var(--bg);
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-lg border border-line bg-panel;
+  }
+  .btn {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-line bg-panel px-3 text-[13px] font-medium whitespace-nowrap text-fg transition-colors hover:bg-hover disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-[13px] font-medium whitespace-nowrap text-accent-fg transition hover:brightness-110 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-[13px] whitespace-nowrap text-muted transition-colors hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-50;
+  }
+  .icon-btn {
+    @apply inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg;
+  }
+  .input {
+    @apply h-8 w-full rounded-md border border-line bg-panel px-2.5 text-[13px] text-fg transition-colors outline-none placeholder:text-faint hover:border-line-strong focus:border-accent;
+  }
+  textarea.input {
+    @apply h-auto py-2;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-muted;
+  }
+  .badge {
+    @apply inline-flex h-5 items-center gap-1 rounded border border-line px-1.5 text-[11px] font-medium text-muted;
+  }
+  .kbd {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-panel-2 px-1 font-mono text-[10px] text-muted;
+  }
+  .section-title {
+    @apply text-[13px] font-semibold text-fg;
+  }
+}
+
+/* Workflow canvas */
+.canvas-grid {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+@keyframes dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+.edge-flow {
+  stroke-dasharray: 6 4;
+  animation: dash 0.6s linear infinite;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+.animate-pop {
+  animation: pop-in 0.14s ease-out;
+}
+
+/* ---------- Popup menus ---------- */
+/* Solid at every frame: the panel is revealed with a clip-path wipe, never faded,
+   so the page behind can't show through it. */
+@keyframes menu-in {
+  from {
+    clip-path: inset(-12px -24px 100% -24px round 18px);
+    transform: translateY(-6px);
+  }
+  to {
+    clip-path: inset(-12px -24px -48px -24px round 18px);
+    transform: none;
+  }
+}
+@keyframes menu-out {
+  from {
+    clip-path: inset(-12px -24px -48px -24px round 18px);
+  }
+  to {
+    clip-path: inset(-12px -24px 100% -24px round 18px);
+    transform: translateY(-4px);
+  }
+}
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes art-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+}
+.menu-enter {
+  transform-origin: top center;
+  animation: menu-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.menu-exit {
+  transform-origin: top center;
+  animation: menu-out 0.16s cubic-bezier(0.4, 0, 1, 1) both;
+}
+.stagger > * {
+  animation: item-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.stagger > *:nth-child(1) { animation-delay: 0.04s; }
+.stagger > *:nth-child(2) { animation-delay: 0.08s; }
+.stagger > *:nth-child(3) { animation-delay: 0.12s; }
+.stagger > *:nth-child(4) { animation-delay: 0.16s; }
+.stagger > *:nth-child(5) { animation-delay: 0.2s; }
+.stagger > *:nth-child(n + 6) { animation-delay: 0.24s; }
+.art-swap {
+  animation: art-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes float-y {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.art-float {
+  animation: float-y 3s ease-in-out infinite;
+}
+/* Favorite star: a little pop when toggled */
+@keyframes star-pop {
+  40% {
+    transform: scale(1.45) rotate(-12deg);
+  }
+}
+.star-pop {
+  animation: star-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* Home banner: each technology name slides up into place */
+@keyframes promo-word {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+    filter: blur(4px);
+  }
+}
+.promo-word {
+  animation: promo-word 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+/* Home tour: the picture slides in from the direction you moved in the list */
+@keyframes tour-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.97);
+    filter: blur(6px);
+  }
+}
+@keyframes tour-down {
+  from {
+    opacity: 0;
+    transform: translateY(-28px) scale(0.97);
+    filter: blur(6px);
+  }
+}
+@keyframes tour-text {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.tour-in-up {
+  animation: tour-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.tour-in-down {
+  animation: tour-down 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.tour-text {
+  animation: tour-text 0.35s ease-out backwards;
+}
+@keyframes tour-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+/* chat "typing…" dots */
+@keyframes typing-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+.typing-dot {
+  animation: typing-dot 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot,
+  .menu-enter,
+  .menu-exit,
+  .stagger > *,
+  .art-swap,
+  .art-float,
+  .promo-word,
+  .star-pop,
+  .tour-in-up,
+  .tour-in-down,
+  .tour-text,
+  .edge-flow {
+    animation: none !important;
+  }
+}
+
+/* ---------- Chat ---------- */
+/* Message area: a soft dotted backdrop so bubbles stand out. */
+.chat-wall {
+  background-color: var(--panel-2);
+  background-image: radial-gradient(color-mix(in srgb, var(--fg) 8%, transparent) 1px, transparent 1.3px);
+  background-size: 18px 18px;
+}
+.bubble-mine {
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, white));
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.bubble-theirs {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 6px 16px -10px rgb(0 0 0 / 0.18);
+}
+.chat-hero-glow {
+  background:
+    radial-gradient(60% 50% at 30% 20%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    radial-gradient(50% 40% at 80% 80%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%);
+}
+.chat-float {
+  animation: chat-float 5s ease-in-out infinite;
+}
+@keyframes chat-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-float { animation: none; }
+}
+
+/* Our password fields have their own show/hide button: hide Edge's built-in one. */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
+
+/* Sign-in / sign-up buttons: in dark mode the navy accent nearly vanishes, so they use indigo #4B0082. */
+[data-theme="dev"] .auth-cta {
+  background: #4b0082;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 8px 22px -10px #4b0082;
+}
+[data-theme="dev"] .auth-cta:hover {
+  background: #5a0a9c;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 10px 26px -8px #4b0082;
+  filter: none;
+}
+[data-theme="dev"] .auth-cta:disabled {
+  opacity: 0.55;
+}
+
+/* Login page showcase (left side): indigo #4B0082 instead of the navy accent in dark mode. */
+[data-theme="dev"] .login-showcase {
+  --accent: #4b0082;
+  --accent-ink: #b77dff;
+  --accent-soft: color-mix(in srgb, #4b0082 35%, transparent);
+}
+/* Showcase background in dark mode: deep indigo to match #4B0082. */
+[data-theme="dev"] .login-showcase {
+  --grid-dot: #2b1453;
+  background-color: #12071f;
+  background-image:
+    radial-gradient(var(--grid-dot) 1.2px, transparent 1.2px),
+    linear-gradient(160deg, #1a0a33 0%, #12071f 55%, #0d0518 100%) !important;
+  background-size: 22px 22px, 100% 100% !important;
+}
+[data-theme="dev"] .login-showcase .showcase-orb-a {
+  background: radial-gradient(circle at 40% 60%, color-mix(in srgb, #4b0082 70%, transparent), color-mix(in srgb, #4b0082 18%, transparent) 70%);
+}
+[data-theme="dev"] .login-showcase .showcase-orb-b {
+  background: radial-gradient(circle at 60% 40%, color-mix(in srgb, #4b0082 45%, transparent), transparent 72%);
+}
