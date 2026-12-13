@@ -39,6 +39,7 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
     screen: str(s.screen, 100) || null,
     hand: bool(s.hand),
     captions: bool(s.captions),
+    recording: bool(s.recording),
   };
   const active = activeParticipants(m);
   const mine = m.participants.find((p) => p.id === user._id);
@@ -60,7 +61,7 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   } else {
     await meetings(db).updateOne(
       { _id: m._id, "participants.id": user._id },
-      { $set: { "participants.$.seen": now, "participants.$.mic": state.mic, "participants.$.cam": state.cam, "participants.$.screen": state.screen, "participants.$.hand": state.hand, "participants.$.captions": state.captions } },
+      { $set: { "participants.$.seen": now, "participants.$.mic": state.mic, "participants.$.cam": state.cam, "participants.$.screen": state.screen, "participants.$.hand": state.hand, "participants.$.captions": state.captions, "participants.$.recording": state.recording } },
     );
   }
 

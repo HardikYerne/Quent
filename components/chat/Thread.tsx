@@ -61,7 +61,20 @@ function Linkified({ text }: { text: string }) {
   );
 }
 
-export function Thread({ id, onBack, onChanged, headerExtra }: { id: string; onBack: () => void; onChanged: () => void; headerExtra?: React.ReactNode }) {
+export function Thread({
+  id,
+  onBack,
+  onChanged,
+  headerExtra,
+  embedded,
+}: {
+  id: string;
+  onBack: () => void;
+  onChanged: () => void;
+  headerExtra?: React.ReactNode;
+  /** Shown inside a narrow side panel (e.g. a meeting): no back, call or info buttons. */
+  embedded?: boolean;
+}) {
   const me = useMe();
   const c = useConversation(id);
   // secret chats: this device's keys and the other person's public key
@@ -126,14 +139,16 @@ export function Thread({ id, onBack, onChanged, headerExtra }: { id: string; onB
   const lastMine = [...c.messages].reverse().find((m) => m.mine && !m.deleted && m.kind !== "system");
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="relative z-10 flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-3 sm:px-4">
-          <button className="icon-btn md:hidden" onClick={onBack} aria-label="Back">
-            <ArrowLeftIcon size={16} />
-          </button>
-          <button className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={() => !isChannel && setInfo((v) => !v)}>
-            <ChatAvatar conv={conv} size={42} />
+        <header className={`relative z-10 flex shrink-0 items-center gap-3 border-b border-line bg-panel px-3 sm:px-4 ${embedded ? "h-14" : "h-16"}`}>
+          {!embedded && (
+            <button className="icon-btn md:hidden" onClick={onBack} aria-label="Back">
+              <ArrowLeftIcon size={16} />
+            </button>
+          )}
+          <button className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={() => !isChannel && !embedded && setInfo((v) => !v)}>
+            <ChatAvatar conv={conv} size={embedded ? 34 : 42} />
             <span className="min-w-0">
               <span className="flex items-center gap-1 truncate text-[15px] font-bold">
                 {isChannel && "# "}
@@ -147,8 +162,8 @@ export function Thread({ id, onBack, onChanged, headerExtra }: { id: string; onB
             </span>
           </button>
           {headerExtra}
-          {c.canSend && !conv.e2ee && <MeetingButtons convId={conv.id} title={conv.type === "dm" ? `Call with ${me.name.split(" ")[0]} & ${conv.name.split(" ")[0]}` : conv.type === "channel" ? `#${conv.name} call` : `${conv.name} call`} />}
-          {!isChannel && (
+          {!embedded && c.canSend && !conv.e2ee && <MeetingButtons convId={conv.id} title={conv.type === "dm" ? `Call with ${me.name.split(" ")[0]} & ${conv.name.split(" ")[0]}` : conv.type === "channel" ? `#${conv.name} call` : `${conv.name} call`} />}
+          {!isChannel && !embedded && (
             <button className={`icon-btn ${info ? "bg-hover" : ""}`} onClick={() => setInfo((v) => !v)} aria-label="Conversation info" title="Info">
               <InfoIcon size={16} />
             </button>
@@ -157,7 +172,7 @@ export function Thread({ id, onBack, onChanged, headerExtra }: { id: string; onB
 
         <div
           ref={scroller}
-          className="chat-wall min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6"
+          className={`chat-wall min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 ${embedded ? "" : "sm:px-6"}`}
           onScroll={(e) => {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
@@ -263,7 +278,7 @@ export function Thread({ id, onBack, onChanged, headerExtra }: { id: string; onB
         )}
       </div>
 
-      {info && (
+      {info && !embedded && (
         <InfoPanel
           conv={conv}
           me={me.id}

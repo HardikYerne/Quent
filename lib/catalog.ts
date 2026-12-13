@@ -8,6 +8,8 @@ export type Category = { slug: string; name: string; items: string[]; space?: st
 
 export const AI_GROUP = "Artificial Intelligence & ML";
 export const CYBER_GROUP = "Cyber Security";
+export const SPECIALIZED_GROUP = "Specialized Engineering";
+export const QUANT_GROUP = "Quantitative Engineering";
 
 const list = (s: string) =>
   s
@@ -328,7 +330,7 @@ export const CATEGORIES: Category[] = [
     name: "Identity & Access Management",
     group: CYBER_GROUP,
     items: list(
-      "Authentication, Authorization, Multi-Factor Authentication, Single Sign-On, OAuth 2.0, OpenID Connect, SAML, LDAP, Active Directory, Kerberos, RBAC, ABAC, Privileged Access Management, Passwordless Authentication, Passkeys, FIDO2, WebAuthn, Okta, Keycloak, Microsoft Entra ID, Identity Governance",
+      "Authentication, Authorization, OAuth 2.0, OpenID Connect, SAML, LDAP, Multi-Factor Authentication, Single Sign-On, Active Directory, Kerberos, JWT, PKCE, SCIM, Identity Federation, RBAC, ABAC, ReBAC, Policy-Based Access Control, Open Policy Agent, Privileged Access Management, Passwordless Authentication, Passkeys, FIDO2, WebAuthn, Okta, Auth0, Keycloak, Microsoft Entra ID, AWS IAM, Ping Identity, Identity Governance, Customer Identity and Access Management",
     ),
   },
   {
@@ -521,9 +523,235 @@ export const CATEGORIES: Category[] = [
     items: list("n8n, Zapier, Make, Temporal, Camunda, Airflow, Windmill, Kestra, Apache NiFi, Node-RED, Prefect, Dagster, Rundeck"),
   },
   {
+    slug: "dsa",
+    name: "Data Structures & Algorithms",
+    items: list(
+      "Arrays & Hashing, Prefix Sum, Two Pointers, Sliding Window, Fast & Slow Pointers, Linked List Reversal, Stack, Monotonic Stack, Binary Search, Binary Search on Answer, Merge Intervals, Cyclic Sort, Binary Tree DFS, Binary Tree BFS, Binary Search Tree, Heap & Top K, Two Heaps & K-way Merge, Backtracking, Graph DFS & BFS, Topological Sort, Union Find, Shortest Path & MST, Trie, Greedy, 1D Dynamic Programming, 2D Grid Dynamic Programming, Knapsack DP, DP on Strings, DP on Stocks, Interval DP, Bit Manipulation, Math & Geometry, Data Structure Design",
+    ),
+  },
+  {
+    slug: "quant-fundamentals",
+    name: "Quant Finance Fundamentals",
+    group: QUANT_GROUP,
+    items: list(
+      "Financial Markets, Asset Classes, Equities, Fixed Income, Foreign Exchange, Commodities, Cryptocurrency Markets, Market Microstructure, Order Books, Order Types, Bid-Ask Spread, Liquidity, Market Making, Arbitrage, Efficient Market Hypothesis, Time Value of Money, Yield Curves, Modern Portfolio Theory, Capital Asset Pricing Model, Factor Models",
+    ),
+  },
+  {
+    slug: "quant-math",
+    name: "Mathematics for Quants",
+    group: QUANT_GROUP,
+    items: list(
+      "Probability Theory, Stochastic Processes, Stochastic Calculus, Brownian Motion, Ito's Lemma, Martingales, Random Walks, Markov Chains, Measure Theory, Linear Algebra, Partial Differential Equations, Numerical Methods, Monte Carlo Methods, Finite Difference Methods, Optimization Methods, Convex Optimization",
+    ),
+  },
+  {
+    slug: "quant-stats",
+    name: "Statistics & Econometrics",
+    group: QUANT_GROUP,
+    items: list(
+      "Time Series Analysis, Stationarity, ARIMA, GARCH, Cointegration, Regression Analysis, Hypothesis Testing, Maximum Likelihood Estimation, Bayesian Statistics, Kalman Filters, Hidden Markov Models, Principal Component Analysis, Volatility Modeling, Correlation Analysis, Bootstrapping",
+    ),
+  },
+  {
+    slug: "derivatives",
+    name: "Derivatives & Pricing",
+    group: QUANT_GROUP,
+    items: list(
+      "Options, Futures, Forwards, Swaps, Black-Scholes Model, Binomial Options Pricing, Greeks, Implied Volatility, Volatility Surface, Local Volatility, Stochastic Volatility, Heston Model, Exotic Options, Interest Rate Models, Hull-White Model, Fixed Income Pricing, Credit Derivatives",
+    ),
+  },
+  {
+    slug: "algo-trading",
+    name: "Algorithmic Trading",
+    group: QUANT_GROUP,
+    items: list(
+      "Algorithmic Trading, Trading Strategies, Alpha Research, Signal Generation, Statistical Arbitrage, Pairs Trading, Mean Reversion, Momentum Trading, Trend Following, Market Making, High-Frequency Trading, Execution Algorithms, TWAP, VWAP, Smart Order Routing, Backtesting, Walk-Forward Analysis, Transaction Cost Analysis, Slippage, Paper Trading",
+    ),
+  },
+  {
+    slug: "quant-risk",
+    name: "Risk & Portfolio Management",
+    group: QUANT_GROUP,
+    items: list(
+      "Risk Management, Value at Risk, Expected Shortfall, Stress Testing, Scenario Analysis, Market Risk, Credit Risk, Liquidity Risk, Counterparty Risk, Portfolio Optimization, Mean-Variance Optimization, Black-Litterman Model, Risk Parity, Kelly Criterion, Sharpe Ratio, Drawdown Analysis, Performance Attribution, Hedging Strategies",
+    ),
+  },
+  {
+    slug: "quant-ml",
+    name: "Machine Learning for Finance",
+    group: QUANT_GROUP,
+    items: list(
+      "Financial Machine Learning, Feature Engineering for Finance, Alternative Data, Sentiment Analysis for Finance, NLP for Finance, Deep Learning for Time Series, LSTM, Transformers for Time Series, Gradient Boosting, Reinforcement Learning for Trading, Regime Detection, Meta-Labeling, Backtest Overfitting, Purged Cross Validation",
+    ),
+  },
+  {
+    slug: "quant-tools",
+    name: "Quant Tools & Libraries",
+    group: QUANT_GROUP,
+    items: list(
+      "Python, NumPy, Pandas, Polars, SciPy, Statsmodels, QuantLib, Zipline, Backtrader, vectorbt, QuantConnect, LEAN Engine, PyPortfolioOpt, Riskfolio-Lib, TA-Lib, Jupyter, R, MATLAB, kdb+, q",
+    ),
+  },
+  {
+    slug: "trading-systems",
+    name: "Trading Systems & Infrastructure",
+    group: QUANT_GROUP,
+    items: list(
+      "Low-Latency Systems, C++, Rust, Kernel Bypass, DPDK, FPGA, Market Data Feeds, FIX Protocol, ITCH Protocol, Order Management Systems, Execution Management Systems, Exchange Connectivity, Co-location, Event-Driven Architecture, Time-Series Databases, kdb+, Interactive Brokers API, Alpaca API, Bloomberg API",
+    ),
+  },
+  {
+    slug: "quantum-computing",
+    name: "Quantum Computing",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Qubits, Superposition, Entanglement, Quantum Gates, Quantum Circuits, Quantum Measurement, Bloch Sphere, Qiskit, Cirq, PennyLane, Q#, Amazon Braket, Quantum Algorithms, Grover's Algorithm, Shor's Algorithm, Quantum Fourier Transform, Variational Quantum Eigensolver, QAOA, Quantum Machine Learning, Quantum Error Correction, Quantum Annealing, Quantum Simulators, Post-Quantum Cryptography",
+    ),
+  },
+  {
+    slug: "robotics",
+    name: "Robotics & Automation",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "ROS, ROS 2, Robot Operating Systems, Robotic Arms, Motion Planning, Kinematics, Inverse Kinematics, Robot Dynamics, PID Control, SLAM, Localization, Path Planning, MoveIt, Gazebo, Webots, Isaac Sim, Computer Vision for Robotics, Sensor Fusion, LiDAR, Actuators and Motors, Industrial Automation, PLC Programming, Autonomous Vehicles, Drones",
+    ),
+  },
+  {
+    slug: "xr",
+    name: "AR / VR / XR",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Unity XR, Unreal Engine, ARKit, ARCore, OpenXR, WebXR, Meta Quest SDK, Apple visionOS, RealityKit, Vuforia, 8th Wall, A-Frame, Three.js, Spatial Computing, Augmented Reality, Virtual Reality, Mixed Reality, Hand Tracking, Eye Tracking, 3D Interaction Design, Spatial Audio, Photogrammetry",
+    ),
+  },
+  {
+    slug: "compilers",
+    name: "Compiler Engineering",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Compiler Design, Lexical Analysis, Parsing, Abstract Syntax Trees, Semantic Analysis, Type Checking, Intermediate Representation, SSA Form, LLVM, MLIR, GCC, Code Optimization, Register Allocation, Instruction Selection, Code Generation, Linkers and Loaders, Flex, Bison, ANTLR, Tree-sitter, Domain-Specific Languages",
+    ),
+  },
+  {
     slug: "hpc",
-    name: "High Performance & Parallel Computing",
-    items: list("CUDA, ROCm, OpenCL, MPI, OpenMP, Ray, Dask, Horovod, NCCL, Triton, Apache Arrow, Rust Rayon, WebAssembly, SIMD"),
+    name: "High Performance Computing",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "CUDA, GPU Computing, MPI, OpenMP, ROCm, OpenCL, SYCL, Triton, NCCL, SIMD, Vectorization, Parallel Algorithms, Cluster Computing, Slurm, InfiniBand, Supercomputing, Performance Profiling, Ray, Dask, Horovod, Apache Arrow, Rust Rayon",
+    ),
+  },
+  {
+    slug: "scientific-computing",
+    name: "Scientific Computing",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "NumPy, SciPy, MATLAB, Numerical Methods, Julia, Pandas, SymPy, Jupyter, Linear Algebra, Numerical Integration, Differential Equations, Finite Element Method, Monte Carlo Methods, Optimization Methods, Simulation Modeling, GNU Octave, Mathematica, R, Fortran",
+    ),
+  },
+  {
+    slug: "edge-computing",
+    name: "Edge Computing",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Edge AI, Edge Devices, Edge Deployment, Fog Computing, TensorFlow Lite, ONNX Runtime, NVIDIA Jetson, Coral Edge TPU, AWS IoT Greengrass, Azure IoT Edge, KubeEdge, K3s, Edge Inference, Model Compression, 5G Edge, Content Delivery Networks",
+    ),
+  },
+  {
+    slug: "serverless",
+    name: "Serverless Computing",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "AWS Lambda, Cloudflare Workers, Azure Functions, Google Cloud Functions, Google Cloud Run, Vercel Functions, Netlify Functions, Deno Deploy, AWS Step Functions, Amazon API Gateway, Amazon EventBridge, Serverless Framework, AWS SAM, SST, Function as a Service, Cold Starts, Event-Driven Functions, Knative, OpenFaaS",
+    ),
+  },
+  {
+    slug: "storage",
+    name: "Storage Engineering",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Distributed Storage, Object Storage, Ceph, MinIO, Block Storage, File Storage, AWS S3, HDFS, GlusterFS, Longhorn, Rook, ZFS, RAID, NFS, SAN, NAS, Erasure Coding, Data Replication, Backup and Recovery, Storage Tiering",
+    ),
+  },
+  {
+    slug: "privacy-engineering",
+    name: "Privacy Engineering",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Data Privacy, Differential Privacy, Privacy-Preserving Computing, Privacy by Design, Data Anonymization, Pseudonymization, K-Anonymity, Federated Learning, Secure Multi-Party Computation, Homomorphic Encryption, Confidential Computing, Consent Management, Data Minimization, GDPR, CCPA, Privacy Impact Assessment, OpenDP",
+    ),
+  },
+  {
+    slug: "geospatial",
+    name: "Geospatial Technology",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "GIS, PostGIS, QGIS, GeoPandas, ArcGIS, GDAL, Shapely, Leaflet, Mapbox, OpenLayers, OpenStreetMap, Remote Sensing, Satellite Imagery, Coordinate Reference Systems, Spatial Indexing, GeoJSON, Raster Analysis, Vector Analysis, Google Earth Engine",
+    ),
+  },
+  {
+    slug: "bioinformatics",
+    name: "Bioinformatics",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Computational Biology, Genomics, Biological Data Analysis, Sequence Alignment, BLAST, Biopython, Bioconductor, Next-Generation Sequencing, Proteomics, Transcriptomics, Phylogenetics, Protein Structure Prediction, AlphaFold, Molecular Dynamics, Single-Cell Analysis, Nextflow, Snakemake, Galaxy",
+    ),
+  },
+  {
+    slug: "digital-twin",
+    name: "Digital Twin Technology",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Digital Twin Architecture, Simulation, IoT Integration, Digital Twins, Azure Digital Twins, AWS IoT TwinMaker, NVIDIA Omniverse, Physics-Based Simulation, Real-Time Data Synchronization, 3D Modeling, Predictive Maintenance, Asset Monitoring, Industry 4.0, Time-Series Data, Sensor Data Processing",
+    ),
+  },
+  {
+    slug: "enterprise-software",
+    name: "Enterprise Software",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "ERP, CRM, SAP, Salesforce, Oracle E-Business Suite, Microsoft Dynamics 365, ServiceNow, Workday, Odoo, SAP ABAP, Salesforce Apex, Business Process Management, Enterprise Integration, MuleSoft, Enterprise Service Bus, Low-Code Platforms, Power Platform",
+    ),
+  },
+  {
+    slug: "fintech",
+    name: "FinTech Engineering",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "Payment Systems, Banking APIs, Financial Software, Stripe, Razorpay, PayPal, UPI, Open Banking, Plaid, Ledger Systems, Double-Entry Accounting, Payment Gateways, Card Networks, ISO 20022, Fraud Detection, KYC and AML, PCI DSS, Algorithmic Trading, Core Banking Systems, Digital Wallets",
+    ),
+  },
+  {
+    slug: "chip-design",
+    name: "Hardware & Chip Design",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "VLSI, FPGA, Verilog, SystemVerilog, VHDL, RTL Design, ASIC Design, Digital Logic Design, Computer Architecture, RISC-V, Chisel, UVM, Functional Verification, Static Timing Analysis, Logic Synthesis, Physical Design, Xilinx Vivado, Intel Quartus, Cadence, Synopsys, High-Level Synthesis",
+    ),
+  },
+  {
+    slug: "computer-graphics",
+    name: "Computer Graphics",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "OpenGL, Vulkan, WebGL, Rendering, WebGPU, DirectX, Metal, Shaders, GLSL, HLSL, Rasterization, Ray Tracing, Path Tracing, Physically Based Rendering, Graphics Pipeline, Texture Mapping, Lighting Models, Global Illumination, Computational Geometry, Three.js, Blender",
+    ),
+  },
+  {
+    slug: "runtime-systems",
+    name: "Compiler & Runtime Systems",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "JVM, V8, WebAssembly, Garbage Collection, JIT Compilation, Bytecode, Interpreters, Virtual Machines, CLR, GraalVM, LuaJIT, CPython Internals, Wasmtime, WASI, Memory Management, Reference Counting, Runtime Profiling, Ahead-of-Time Compilation",
+    ),
+  },
+  {
+    slug: "product-engineering",
+    name: "Software Product Engineering",
+    group: SPECIALIZED_GROUP,
+    items: list(
+      "SDLC, Requirements Engineering, Release Engineering, Agile, Scrum, Kanban, Product Management, User Stories, Technical Specifications, Feature Flags, A/B Testing, Semantic Versioning, Release Management, Continuous Delivery, Product Analytics, Technical Debt Management, Code Review, Software Estimation",
+    ),
   },
   {
     slug: "emerging",

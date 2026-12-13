@@ -14,8 +14,8 @@ export const GET = handler(async (_req: Request, ctx: Ctx) => {
 });
 
 /**
- * Add a caption line. Each person's browser transcribes only their own microphone, and only
- * after they switch captions on — so nobody is transcribed without choosing to be.
+ * Add a transcript line. Each person's browser transcribes only their own microphone, and only
+ * after they switch captions or recording on — so nobody is transcribed without choosing to be.
  */
 export const POST = handler(async (req: Request, ctx: Ctx) => {
   const { user, db } = await requireUser(req);
@@ -23,7 +23,7 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   const m = await loadMeeting(db, user._id, (await ctx.params).id);
   const me = activeParticipants(m).find((p) => p.id === user._id);
   if (!me) throw new HttpError(403, "Join the call first.");
-  if (!me.captions) throw new HttpError(403, "Turn captions on first.");
+  if (!me.captions && !me.recording) throw new HttpError(403, "Turn captions or recording on first.");
   const text = str((await readJson(req, 4000)).text, 500).trim();
   if (!text) return Response.json({ ok: true });
   await meetings(db).updateOne({ _id: m._id }, { $push: { transcript: { $each: [{ from: user._id, text, at: new Date() }], $slice: -3000 } } });

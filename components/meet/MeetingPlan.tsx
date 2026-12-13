@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarDaysIcon, CalendarPlusIcon, ClockIcon, HelpCircleIcon, MapIcon, SendIcon, SparklesIcon, WandSparklesIcon } from "lucide-react";
+import { CalendarDaysIcon, CalendarPlusIcon, CheckIcon, ClockIcon, HelpCircleIcon, MapIcon, SendIcon, SparklesIcon, WandSparklesIcon } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "@/components/assistant/Markdown";
 import { api } from "@/lib/api";
@@ -11,6 +12,9 @@ type Task = { title: string; detail: string; priority: "high" | "medium" | "low"
 type Plan = { overview: string; tasks: Task[]; questions: string[] };
 type QA = { q: string; a: string; at: string };
 type PlanView = { plan: Plan; qa: QA[]; updatedAt: string };
+/** The agent's proposal to save the schedule; nothing is saved until you approve it. */
+type Proposal = { id: string; title: string; summary: string; status: string; payload: { title?: string; description?: string; phases?: { title: string; items: string[] }[] } };
+type AgentSettings = { readMeetings: boolean; autoPlan: boolean };
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
@@ -58,8 +62,26 @@ function toIcs(title: string, tasks: Task[]) {
  * Your personal meeting agent: it listens to the meeting (the captions people share), works out which
  * tasks are yours and schedules them, then answers your questions. Private to you.
  */
-export function MeetingPlan({ id, title, transcriptCount, compact }: { id: string; title: string; transcriptCount: number; compact?: boolean }) {
+export function MeetingPlan({
+  id,
+  title,
+  transcriptCount,
+  compact,
+  autoBuild,
+  onAutoStarted,
+}: {
+  id: string;
+  title: string;
+  transcriptCount: number;
+  compact?: boolean;
+  /** Recording just stopped: build the schedule now, if the owner allows automatic planning. */
+  autoBuild?: boolean;
+  onAutoStarted?: () => void;
+}) {
   const [view, setView] = useState<PlanView | null | undefined>(undefined);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [settings, setSettings] = useState<AgentSettings | null>(null);
+  const [deciding, setDeciding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
@@ -67,19 +89,33 @@ export function MeetingPlan({ id, title, transcriptCount, compact }: { id: strin
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api<{ plan: PlanView | null }>(`/api/agent/meetings/${id}/plan`).then(
-      (r) => setView(r.plan),
+    api<{ plan: PlanView | null; action: Proposal | null; settings: AgentSettings }>(`/api/agent/meetings/${id}/plan`).then(
+      (r) => (setView(r.plan), setProposal(r.action), setSettings(r.settings)),
       () => setView(null),
     );
   }, [id]);
 
-  async function build() {
+  const autoRef = useRef(onAutoStarted);
+  autoRef.current = onAutoStarted;
+  useEffect(() => {
+    if (!autoBuild) return;
+    autoRef.current?.();
+    void build(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoBuild]);
+
+  async function build(auto = false) {
     setBusy(true);
     try {
-      const r = await api<{ plan: PlanView }>(`/api/agent/meetings/${id}/plan`, { body: { tz: tz() } });
+      const r = await api<{ plan?: PlanView; action?: Proposal | null; skipped?: string }>(`/api/agent/meetings/${id}/plan`, { body: { tz: tz(), auto } });
+      if (r.skipped || !r.plan) {
+        if (r.skipped) toast(r.skipped);
+        return;
+      }
       setView(r.plan);
+      setProposal(r.action ?? null);
       setExtra([]);
-      toast(r.plan.plan.tasks.length ? `Planned ${r.plan.plan.tasks.length} task${r.plan.plan.tasks.length === 1 ? "" : "s"} for you` : "No tasks for you in this meeting");
+      toast(r.plan.plan.tasks.length ? `Planned ${r.plan.plan.tasks.length} task${r.plan.plan.tasks.length === 1 ? "" : "s"} — approve to add them to your schedule` : "No tasks for you in this meeting");
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -103,6 +139,34 @@ export function MeetingPlan({ id, title, transcriptCount, compact }: { id: strin
       toast((err as Error).message);
     } finally {
       setAsking(false);
+    }
+  }
+
+  /** Record your decision on the agent's proposal. Approving saves the schedule as a roadmap, in this browser, as you. */
+  async function decide(approve: boolean) {
+    if (!proposal) return;
+    setDeciding(true);
+    try {
+      let result = "";
+      if (approve) {
+        const p = proposal.payload;
+        const phases = (p.phases ?? []).map((ph) => ({ id: uid(), title: ph.title, items: ph.items }));
+        const rm = createRoadmap({
+          title: p.title ?? `My schedule: ${title}`,
+          description: p.description ?? "",
+          entryId: undefined,
+          phases: phases.map(({ id: pid, title: t }) => ({ id: pid, title: t })),
+          items: phases.flatMap((ph) => ph.items.map((t) => ({ id: uid(), phaseId: ph.id, title: t, done: false }))),
+        });
+        result = `/roadmaps/${rm.id}`;
+      }
+      await api(`/api/agent/actions/${proposal.id}`, { method: "PATCH", body: { status: approve ? "done" : "rejected", result } });
+      setProposal(null);
+      toast(approve ? "Added to your schedule" : "Declined — nothing was saved", approve ? result : undefined);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setDeciding(false);
     }
   }
 
@@ -151,13 +215,13 @@ export function MeetingPlan({ id, title, transcriptCount, compact }: { id: strin
             My work plan
           </h3>
           <p className="mt-1 text-[12.5px] text-muted">
-            Your agent listens to the meeting, picks out what&apos;s yours and schedules it. Only you see this.
+            Record the meeting for your agent: it picks out what&apos;s yours and plans your schedule, and saves it only when you approve. Only you see this.
           </p>
         </div>
         <button
           className="btn-primary h-8 shrink-0 px-3 text-[12.5px]"
           disabled={busy || transcriptCount === 0}
-          onClick={build}
+          onClick={() => void build()}
           title={transcriptCount ? "" : "Needs a transcript — turn on captions during the call"}
         >
           <SparklesIcon size={13} /> {busy ? "Listening…" : plan ? "Rebuild" : "Build my plan"}
@@ -165,6 +229,30 @@ export function MeetingPlan({ id, title, transcriptCount, compact }: { id: strin
       </div>
 
       <div className={compact ? "pt-3" : "p-5"}>
+        {settings && (!settings.readMeetings || !settings.autoPlan) && (
+          <p className="mb-3 rounded-xl bg-panel-2 px-3 py-2 text-[12px] text-muted">
+            {!settings.readMeetings
+              ? "Your assistant isn't allowed to read meetings, so it can't plan from recordings. "
+              : "Automatic planning is off: when you stop recording, use Build my plan yourself. "}
+            <Link href="/assistant" className="font-medium text-accent hover:underline">
+              Change in Assistant settings
+            </Link>
+          </p>
+        )}
+        {proposal && (
+          <div className="mb-4 rounded-xl border border-accent/40 bg-accent-soft p-3">
+            <p className="text-[13px] font-semibold">{proposal.title}</p>
+            {proposal.summary && <p className="mt-0.5 text-[12px] text-muted">{proposal.summary}</p>}
+            <div className="mt-2.5 flex justify-end gap-2">
+              <button className="btn h-8 text-[12.5px]" disabled={deciding} onClick={() => void decide(false)}>
+                Decline
+              </button>
+              <button className="btn-primary h-8 text-[12.5px]" disabled={deciding} onClick={() => void decide(true)}>
+                <CheckIcon size={14} /> {deciding ? "Saving…" : "Approve"}
+              </button>
+            </div>
+          </div>
+        )}
         {view === undefined ? (
           <div className="h-16 animate-pulse rounded-xl bg-hover" />
         ) : busy && !plan ? (
@@ -178,7 +266,7 @@ export function MeetingPlan({ id, title, transcriptCount, compact }: { id: strin
           <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[12.5px] text-muted">
             {transcriptCount === 0 ? (
               <>
-                Nothing to listen to yet. Ask people to turn on <b>Captions</b> in the call — what they say becomes the transcript your agent plans from.
+                Nothing recorded yet. Press <b>Record for my AI agent</b> in the call (or turn on <b>Captions</b>) — what you say becomes the transcript your agent plans from.
               </>
             ) : (
               <>

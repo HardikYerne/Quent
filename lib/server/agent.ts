@@ -33,7 +33,7 @@ const MAX_STEPS = 8;
 const MAX_TURNS = 60;
 const RESULT_CHARS = 14_000;
 
-export const DEFAULT_SETTINGS: AgentSettings = { readChats: false, readMeetings: true, readRooms: true };
+export const DEFAULT_SETTINGS: AgentSettings = { readChats: false, readMeetings: true, readRooms: true, autoPlan: true };
 export const settingsOf = (u: UserDoc): AgentSettings => ({ ...DEFAULT_SETTINGS, ...(u.agent ?? {}) });
 
 export const threads = (db: Db) => db.collection<AgentThreadDoc>("agent_threads");
@@ -736,6 +736,53 @@ export async function meetingPlan(db: Db, owner: UserDoc, m: MeetingDoc, tz: str
     tasks,
     questions: arr(parsed.questions, 10, (q) => str(q, 300).trim() || null),
   };
+}
+
+/** Proposals that come from a meeting (not from an assistant chat) use this as their thread. */
+export const meetingThread = (meetingId: string) => `meeting:${meetingId}`;
+
+/**
+ * Turn a meeting plan into an approval card: "add these tasks to my schedule" (saved as a roadmap,
+ * one phase per day). Nothing is saved until the owner approves it. A newer plan for the same
+ * meeting replaces an older card that is still waiting.
+ */
+export async function proposeSchedule(db: Db, owner: UserDoc, m: MeetingDoc, plan: MeetingPlan) {
+  if (!plan.tasks.length) return null;
+  const thread = meetingThread(m._id);
+  const now = new Date();
+  await actions(db).updateMany(
+    { owner: owner._id, thread, status: "proposed" },
+    { $set: { status: "rejected", result: "Replaced by a newer plan", decidedAt: now } },
+  );
+  const day = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+  const end = (start: string, minutes: number) => {
+    const [h, mm] = start.split(":").map(Number);
+    const t = h * 60 + mm + minutes;
+    return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+  };
+  const days = [...new Set(plan.tasks.map((t) => t.date))];
+  const phases = days.map((d) => ({
+    title: day(d),
+    items: plan.tasks
+      .filter((t) => t.date === d)
+      .map((t) => str(`${t.start}–${end(t.start, t.minutes)} · ${t.title}${t.due ? ` (due ${t.due})` : ""}`, 200)),
+  }));
+  const n = plan.tasks.length;
+  const action: AgentActionDoc = {
+    _id: randomToken(12),
+    owner: owner._id,
+    thread,
+    kind: "create_roadmap",
+    title: str(`Add ${n} task${n === 1 ? "" : "s"} from “${m.title}” to my schedule`, 120),
+    summary: str(`Your agent planned this from the meeting recording, over ${days.length} day${days.length === 1 ? "" : "s"}. Approve to save it as a roadmap.`, 400),
+    payload: { title: str(`My schedule: ${m.title}`, 120), description: str(plan.overview, 1000), phases },
+    toolUse: "",
+    status: "proposed",
+    createdAt: now,
+  };
+  await actions(db).insertOne(action);
+  return action;
 }
 
 /** Answer the owner's question about a meeting and their plan from it. */

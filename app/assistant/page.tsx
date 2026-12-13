@@ -26,7 +26,7 @@ import { useMe } from "@/lib/me";
 import { createRoadmap, uid } from "@/lib/store";
 import { toast } from "@/lib/ui";
 
-type Settings = { readChats: boolean; readMeetings: boolean; readRooms: boolean };
+type Settings = { readChats: boolean; readMeetings: boolean; readRooms: boolean; autoPlan: boolean };
 type ThreadLite = { id: string; title: string; updatedAt: string };
 type Action = {
   id: string;
@@ -496,6 +496,11 @@ function PrivacyPanel({ settings, onChange }: { settings: Settings; onChange: (s
     { key: "readMeetings", label: "Meetings", hint: "Details, AI notes and captions people chose to share." },
     { key: "readRooms", label: "Code rooms", hint: "Files in rooms you can open, to explain or review code." },
     { key: "readChats", label: "Chats and channels", hint: "Regular messages, to summarize or draft replies. Off by default." },
+    {
+      key: "autoPlan",
+      label: "Plan my schedule from meeting recordings",
+      hint: "When you stop recording a meeting (or leave while recording), your agent builds your schedule from it. It's saved only when you approve it.",
+    },
   ];
   async function set(key: keyof Settings, value: boolean) {
     const prev = settings;
@@ -548,7 +553,7 @@ function ActivityLog() {
       {rows.map((a) => {
         const Icon = KIND_ICON[a.kind];
         return (
-          <Link key={a.id} href={`/assistant?t=${a.thread}`} className="flex gap-2.5 rounded-lg p-2.5 hover:bg-hover">
+          <Link key={a.id} href={a.thread.startsWith("meeting:") ? `/meet/${a.thread.slice(8)}` : `/assistant?t=${a.thread}`} className="flex gap-2.5 rounded-lg p-2.5 hover:bg-hover">
             <Icon size={14} className="mt-0.5 shrink-0 text-muted" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-medium">{a.title}</span>

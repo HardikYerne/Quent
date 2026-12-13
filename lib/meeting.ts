@@ -24,6 +24,8 @@ export type Participant = {
   screen: string | null;
   hand: boolean;
   captions: boolean;
+  /** Recording for their own AI agent (their mic is transcribed). */
+  recording?: boolean;
 };
 export type MeetingInfo = {
   id: string;
@@ -62,6 +64,8 @@ type Peer = {
   remote: Remote;
 };
 
+const AV_KEY = "quant:meet-av";
+
 export function useMeeting(id: string, me: string | undefined) {
   const [info, setInfo] = useState<MeetingInfo | null>(null);
   const [joined, setJoined] = useState(false);
@@ -73,14 +77,15 @@ export function useMeeting(id: string, me: string | undefined) {
   const [cam, setCam] = useState(true);
   const [hand, setHand] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
+  const [recordingOn, setRecordingOn] = useState(false);
   const [captions, setCaptions] = useState<{ from: string; text: string; at: string }[]>([]);
   const [remotes, setRemotes] = useState<Record<string, Remote>>({});
   const [pointers, setPointers] = useState<Record<string, Pointer>>({});
 
   const peers = useRef(new Map<string, Peer>());
   const outbox = useRef<Signal[]>([]);
-  const st = useRef({ mic, cam, hand, captions: captionsOn, screen: null as string | null });
-  st.current = { mic, cam, hand, captions: captionsOn, screen: screen?.id ?? null };
+  const st = useRef({ mic, cam, hand, captions: captionsOn, recording: recordingOn, screen: null as string | null });
+  st.current = { mic, cam, hand, captions: captionsOn, recording: recordingOn, screen: screen?.id ?? null };
   const localRef = useRef<MediaStream | null>(null);
   const screenRef = useRef<MediaStream | null>(null);
   localRef.current = local;
@@ -111,6 +116,24 @@ export function useMeeting(id: string, me: string | undefined) {
     setLocal(s);
     return s;
   }, []);
+
+  // Your choice of joining with the mic / camera on or off, remembered in this browser.
+  useEffect(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem(AV_KEY) ?? "null") as { mic?: unknown; cam?: unknown } | null;
+      if (typeof p?.mic === "boolean") setMic(p.mic);
+      if (typeof p?.cam === "boolean") setCam(p.cam);
+    } catch {}
+  }, []);
+  const saveAv = (next: { mic?: boolean; cam?: boolean }) => {
+    try {
+      const prev = JSON.parse(localStorage.getItem(AV_KEY) ?? "{}") as Record<string, unknown>;
+      localStorage.setItem(AV_KEY, JSON.stringify({ ...prev, ...next }));
+    } catch {}
+  };
+  /** The user turning the mic / camera on or off: applied now, and remembered for the next meeting. */
+  const setMicByUser = useCallback((v: boolean) => (setMic(v), saveAv({ mic: v })), []);
+  const setCamByUser = useCallback((v: boolean) => (setCam(v), saveAv({ cam: v })), []);
 
   useEffect(() => {
     local?.getAudioTracks().forEach((t) => (t.enabled = mic));
@@ -330,6 +353,7 @@ export function useMeeting(id: string, me: string | undefined) {
 
   const leave = useCallback(() => {
     setJoined(false);
+    setRecordingOn(false);
     localRef.current?.getTracks().forEach((t) => t.stop());
     screenRef.current?.getTracks().forEach((t) => t.stop());
     setLocal(null);
@@ -340,7 +364,13 @@ export function useMeeting(id: string, me: string | undefined) {
     info,
     setInfo,
     joined,
-    join: () => (setError(""), setEnded(false), setJoined(true)),
+    join: () => {
+      setError("");
+      setEnded(false);
+      // start the camera / mic on join if they're wanted and weren't previewed in the lobby
+      if (!localRef.current && (st.current.mic || st.current.cam)) void startMedia();
+      setJoined(true);
+    },
     leave,
     ended,
     error,
@@ -349,13 +379,15 @@ export function useMeeting(id: string, me: string | undefined) {
     screen,
     shareScreen,
     mic,
-    setMic,
+    setMic: setMicByUser,
     cam,
-    setCam,
+    setCam: setCamByUser,
     hand,
     setHand,
     captionsOn,
     setCaptionsOn,
+    recordingOn,
+    setRecordingOn,
     captions,
     remotes,
     pointers,

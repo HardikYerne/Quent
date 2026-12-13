@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowRightIcon, PlusIcon, SearchIcon, StarIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, ListChecksIcon, PlusIcon, SearchIcon, StarIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { AI_GROUP, ALL_TECH, CYBER_GROUP, CATEGORIES, getCatalogTech, getCategory, techSlug } from "@/lib/catalog";
+import { AI_GROUP, ALL_TECH, CYBER_GROUP, QUANT_GROUP, SPECIALIZED_GROUP, CATEGORIES, getCatalogTech, getCategory, techSlug } from "@/lib/catalog";
 import { useFavorites } from "@/lib/me";
 import { useData, useHydrated } from "@/lib/store";
 import { getTech, TECHNOLOGIES, techHref, techName } from "@/lib/technologies";
@@ -230,6 +230,8 @@ export function LibraryBrowser() {
 const GROUPS = [
   { id: "ai", name: AI_GROUP, icon: "ai-ml", blurb: "from fundamentals to agents and MCP" },
   { id: "cyber", name: CYBER_GROUP, icon: "security", blurb: "from fundamentals and ethical hacking to forensics, cloud and certifications" },
+  { id: "quant", name: QUANT_GROUP, icon: "quant-fundamentals", blurb: "from markets and stochastic calculus to pricing, trading and risk" },
+  { id: "specialized", name: SPECIALIZED_GROUP, icon: "quantum-computing", blurb: "from quantum, robotics and XR to compilers, chips and FinTech" },
 ].map((g) => {
   const cats = CATEGORIES.filter((c) => c.group === g.name);
   return { ...g, cats, techCount: new Set(cats.flatMap((c) => c.items.map(techSlug))).size };
@@ -247,6 +249,11 @@ export function CategoryBody({ slug }: { slug: string }) {
           <SearchIcon size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
           <input className="input h-10 rounded-xl pl-9" placeholder={`Filter ${cat.name}…`} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        {slug === "dsa" && (
+          <Link href="/dsa" className="btn h-10 rounded-xl">
+            <ListChecksIcon size={14} className="text-accent" /> Practice LeetCode by pattern
+          </Link>
+        )}
         {cat.space && getTech(cat.space) && (
           <Link href={`/${cat.space}`} className="btn h-10 rounded-xl">
             <TechIcon slug={cat.space} size={14} className="text-accent" /> Open the {getTech(cat.space)!.name} learning space

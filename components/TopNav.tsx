@@ -18,6 +18,7 @@ import {
   FlaskConicalIcon,
   FolderIcon,
   LibraryIcon,
+  ListChecksIcon,
   MapIcon,
   MenuIcon,
   MoonIcon,
@@ -56,6 +57,7 @@ const BUILD: MenuItem[] = [
 const LEARN: MenuItem[] = [
   { href: "/technologies", label: "Library", description: "All technology spaces", icon: LibraryIcon, art: "library" },
   { href: "/labs", label: "Labs", description: "Interactive simulations", icon: FlaskConicalIcon, art: "labs" },
+  { href: "/dsa", label: "DSA Patterns", description: "LeetCode problems by pattern", icon: ListChecksIcon, art: "library" },
 ];
 
 /** Pixel-style chevron, drawn from five 2px squares. */

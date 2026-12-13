@@ -174,6 +174,8 @@ export type MeetingParticipant = {
   screen: string | null;
   hand: boolean;
   captions: boolean;
+  /** Recording for their own AI agent: their mic is transcribed into the meeting transcript. Shown to everyone. */
+  recording?: boolean;
 };
 
 export type MeetingDoc = {
@@ -226,7 +228,13 @@ export type RoomPresenceDoc = { _id: string; room: string; user: string; data: s
 
 /* ---------- Personal assistant ---------- */
 
-export type AgentSettings = { readChats: boolean; readMeetings: boolean; readRooms: boolean };
+export type AgentSettings = {
+  readChats: boolean;
+  readMeetings: boolean;
+  readRooms: boolean;
+  /** When the owner stops recording a meeting, build their schedule from it and propose saving it. */
+  autoPlan: boolean;
+};
 
 export type AgentThreadDoc = {
   _id: string;

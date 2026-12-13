@@ -3,15 +3,20 @@
 import {
   BotIcon,
   CaptionsIcon,
+  CircleDotIcon,
   CopyIcon,
   HandIcon,
+  Maximize2Icon,
   MessageSquareIcon,
+  Minimize2Icon,
   MicIcon,
   MicOffIcon,
   MonitorUpIcon,
   MousePointer2Icon,
   PhoneOffIcon,
   ScrollTextIcon,
+  ExpandIcon,
+  ShrinkIcon,
   UsersIcon,
   VideoIcon,
   VideoOffIcon,
@@ -57,6 +62,14 @@ export default function MeetPage() {
   const [loadErr, setLoadErr] = useState("");
   const [panel, setPanel] = useState<"people" | "chat" | "notes" | null>(null);
   const [assistMode, setAssistMode] = useState(false);
+  /** Set when recording stops: the AI agent panel then builds the schedule from the recording. */
+  const [autoPlan, setAutoPlan] = useState(false);
+  /** Full screen (browser Fullscreen API): the whole call, or just the shared screen. */
+  const callRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useFullscreen();
+  /** Shared screen size inside the call: large (default) or reduced so the video tiles get more room. */
+  const [stageSmall, setStageSmall] = useState(false);
   const lastPtr = useRef(0);
   const { info, setInfo } = m;
 
@@ -67,7 +80,8 @@ export default function MeetPage() {
     );
   }, [id, setInfo]);
 
-  const captionsSupported = useCaptions(m.joined && m.captionsOn, (text) => {
+  // Your mic is transcribed while captions are on, or while you record for your agent and aren't muted.
+  const captionsSupported = useCaptions(m.joined && (m.captionsOn || (m.recordingOn && m.mic)), (text) => {
     void api(`/api/meetings/${id}/transcript`, { body: { text } }).catch(() => {});
   });
 
@@ -95,17 +109,14 @@ export default function MeetPage() {
               <Avatar user={me} size={96} />
             </div>
           )}
+          {!m.local && (m.mic || m.cam) && (
+            <button className="btn absolute left-1/2 top-4 h-8 -translate-x-1/2 text-[12.5px]" onClick={() => void m.startMedia()}>
+              <VideoIcon size={14} /> Preview camera &amp; mic
+            </button>
+          )}
           <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
-            {!m.local ? (
-              <button className="btn-primary h-10" onClick={() => void m.startMedia()}>
-                <VideoIcon size={16} /> Turn on camera &amp; mic
-              </button>
-            ) : (
-              <>
-                <RoundBtn on={m.mic} onClick={() => m.setMic(!m.mic)} icon={m.mic ? MicIcon : MicOffIcon} label={m.mic ? "Mute" : "Unmute"} />
-                <RoundBtn on={m.cam} onClick={() => m.setCam(!m.cam)} icon={m.cam ? VideoIcon : VideoOffIcon} label={m.cam ? "Camera off" : "Camera on"} />
-              </>
-            )}
+            <RoundBtn on={m.mic} onClick={() => m.setMic(!m.mic)} icon={m.mic ? MicIcon : MicOffIcon} label={m.mic ? "Join with mic off" : "Join with mic on"} />
+            <RoundBtn on={m.cam} onClick={() => m.setCam(!m.cam)} icon={m.cam ? VideoIcon : VideoOffIcon} label={m.cam ? "Join with camera off" : "Join with camera on"} />
           </div>
         </div>
         <div className="flex flex-col justify-center">
@@ -130,6 +141,11 @@ export default function MeetPage() {
               <BotIcon size={15} className="text-accent" /> The host&apos;s AI notetaker is on in this meeting.
             </p>
           )}
+          <p className="mt-4 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+            You&apos;ll join with
+            <AvChip on={m.mic} onIcon={MicIcon} offIcon={MicOffIcon} label="Mic" onClick={() => m.setMic(!m.mic)} />
+            <AvChip on={m.cam} onIcon={VideoIcon} offIcon={VideoOffIcon} label="Camera" onClick={() => m.setCam(!m.cam)} />
+          </p>
           {m.error && <p className="mt-3 text-[12.5px] text-warn">{m.error}</p>}
           <div className="mt-6 flex flex-wrap gap-2">
             {ended && !info.isHost ? (
@@ -154,7 +170,7 @@ export default function MeetPage() {
         </div>
         {panel === "notes" && (
           <div className="grid gap-6 lg:col-span-2 lg:grid-cols-2">
-            <MeetingPlan id={id} title={info.title} transcriptCount={info.transcriptCount} />
+            <MeetingPlan id={id} title={info.title} transcriptCount={info.transcriptCount} autoBuild={autoPlan} onAutoStarted={() => setAutoPlan(false)} />
             <MeetingNotes id={id} info={info} onChanged={(n) => setInfo({ ...info, notes: n })} />
           </div>
         )}
@@ -172,6 +188,61 @@ export default function MeetPage() {
   const nameOf = (uid: string) => info.participants.find((p) => p.id === uid)?.user?.name.split(" ")[0] ?? "Someone";
   const myRequestPending = info.assist.requests.includes(me.id);
 
+  const recorders = info.participants.filter((p) => p.recording);
+
+  /** Start recording your voice for your AI agent. Everyone in the call sees it. */
+  function startRecording() {
+    if (!captionsSupported) return toast("Recording needs Chrome or Edge (it uses the browser's speech recognition).");
+    m.setRecordingOn(true);
+    toast(m.mic ? "Recording for your AI agent — everyone in the call can see this. Stop it any time." : "Recording is on, but you're muted — unmute to be recorded.");
+  }
+
+  /** Stop recording; your agent then builds your schedule from it and asks you to approve it. */
+  function stopRecording() {
+    m.setRecordingOn(false);
+    setAutoPlan(true);
+    setPanel("notes");
+    toast("Recording stopped — your agent is building your schedule");
+  }
+
+  /** Leaving while recording still hands the recording to your agent. */
+  function leaveCall() {
+    if (m.recordingOn) {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      void api<{ skipped?: string }>(`/api/agent/meetings/${id}/plan`, { body: { tz, auto: true } }).then(
+        (r) => toast(r.skipped ?? "Your agent built your schedule from the meeting — approve it in the meeting's AI agent panel", r.skipped ? undefined : `/meet/${id}`),
+        (e: Error) => toast(e.message),
+      );
+    }
+    m.leave();
+  }
+
+  /** Mic / camera on or off. If you joined with both off, the devices are started the first time you turn one on. */
+  async function toggleDevice(kind: "mic" | "cam") {
+    const turnOn = kind === "mic" ? !m.mic : !m.cam;
+    if (turnOn && !m.local) {
+      // the other device keeps its current on/off state: it's applied to the new tracks
+      if (!(await m.startMedia())) return;
+    }
+    if (kind === "mic") m.setMic(turnOn);
+    else m.setCam(turnOn);
+  }
+
+  /** Host only: the meeting notetaker writes notes for everyone (everyone is told). */
+  async function setNotetaker(next: boolean) {
+    try {
+      await api(`/api/meetings/${id}`, { method: "PATCH", body: { notetaker: next } });
+    } catch (e) {
+      return toast((e as Error).message);
+    }
+    setInfo({ ...info!, notetaker: next });
+    // the agent can only hear people who share their voice — start with the host
+    if (next && !m.captionsOn && captionsSupported) {
+      m.setCaptionsOn(true);
+      toast("Notetaker on — your captions are on too. Everyone is asked to share theirs.");
+    }
+  }
+
   async function assist(action: string, userId?: string) {
     try {
       await api(`/api/meetings/${id}/assist`, { body: { action, userId } });
@@ -182,7 +253,33 @@ export default function MeetPage() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-80px)] flex-col px-3 pb-3 pt-3 lg:px-6">
+    <div ref={callRef} className={`flex flex-col bg-bg px-3 pb-3 pt-3 lg:px-6 ${fullscreen === callRef.current && fullscreen ? "h-[100dvh]" : "h-[calc(100dvh-80px)]"}`}>
+      {(recorders.length > 0 || m.recordingOn) && (
+        <div className="mb-2 flex flex-wrap items-center justify-center gap-2 rounded-xl bg-ok/10 px-3 py-1.5 text-[12.5px]">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-ok" aria-hidden />
+          {m.recordingOn ? (
+            <>
+              <span>
+                <b>You&apos;re recording for your AI agent.</b> {m.mic ? "Your voice is saved to the transcript" : "Paused while you're muted"}. When you stop, your agent builds your schedule
+                and asks you to approve it.
+              </span>
+              <button className="btn h-7 px-2.5 text-[12px]" onClick={stopRecording}>
+                Stop recording
+              </button>
+            </>
+          ) : (
+            <>
+              <span>
+                <b>{recorders.map((p) => p.user?.name.split(" ")[0] ?? "Someone").join(", ")}</b> {recorders.length === 1 ? "is" : "are"} recording for their AI agent. Your
+                voice is recorded only if you turn recording on too.
+              </span>
+              <button className="btn h-7 px-2.5 text-[12px]" onClick={startRecording}>
+                <CircleDotIcon size={13} /> Record my voice too
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {info.notetaker && (
         <div className="mb-2 flex flex-wrap items-center justify-center gap-2 rounded-xl bg-accent-soft px-3 py-1.5 text-[12.5px]">
           <BotIcon size={14} className="text-accent" />
@@ -226,7 +323,8 @@ export default function MeetPage() {
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           {sharer && (
             <div
-              className={`relative min-h-0 flex-[3] overflow-hidden rounded-2xl border border-line bg-black ${assistMode && canPoint ? "cursor-crosshair" : ""}`}
+              ref={stageRef}
+              className={`group/stage relative min-h-0 overflow-hidden rounded-2xl border border-line bg-black ${stageSmall ? "flex-1" : "flex-[3]"} ${assistMode && canPoint ? "cursor-crosshair" : ""}`}
               onMouseMove={(e) => {
                 if (!assistMode || !canPoint || Date.now() - lastPtr.current < 40) return;
                 lastPtr.current = Date.now();
@@ -244,6 +342,20 @@ export default function MeetPage() {
                 {iShare ? "You are sharing your screen" : `${nameOf(sharer.id)}'s screen`}
               </span>
               <Pointers pointers={m.pointers} allowed={[sharer.id, ...granted]} nameOf={nameOf} />
+              <div className={`absolute bottom-3 right-3 flex gap-1.5 transition-opacity ${fullscreen === stageRef.current && fullscreen ? "" : "opacity-0 focus-within:opacity-100 group-hover/stage:opacity-100"}`}>
+                {fullscreen !== stageRef.current && (
+                  <StageBtn
+                    onClick={() => setStageSmall((v) => !v)}
+                    icon={stageSmall ? ExpandIcon : ShrinkIcon}
+                    label={stageSmall ? "Enlarge shared screen" : "Reduce shared screen"}
+                  />
+                )}
+                <StageBtn
+                  onClick={() => toggleFullscreen(stageRef.current)}
+                  icon={fullscreen === stageRef.current && fullscreen ? Minimize2Icon : Maximize2Icon}
+                  label={fullscreen === stageRef.current && fullscreen ? "Exit full screen (Esc)" : "Full screen"}
+                />
+              </div>
               {!iShare && (
                 <div className="absolute right-3 top-3 flex gap-1.5">
                   {granted.includes(me.id) ? (
@@ -281,7 +393,10 @@ export default function MeetPage() {
         {panel && (
           <aside className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-panel lg:static lg:z-auto lg:w-[340px] lg:shrink-0 lg:rounded-2xl lg:border lg:border-line">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
-              <h2 className="text-[14px] font-semibold capitalize">{panel === "notes" ? "AI agent & notes" : panel}</h2>
+              <h2 className="flex items-center gap-2 text-[14px] font-semibold capitalize">
+                {panel === "notes" && <BotIcon size={15} className="text-accent" />}
+                {panel === "notes" ? "AI agent" : panel}
+              </h2>
               <button className="icon-btn" onClick={() => setPanel(null)} aria-label="Close">
                 <XIcon size={15} />
               </button>
@@ -297,6 +412,7 @@ export default function MeetPage() {
                       {p.id === info.host?.id && <span className="ml-1 text-[11px] text-muted">host</span>}
                     </span>
                     {p.hand && <HandIcon size={14} className="text-warn" />}
+                    {p.recording && <CircleDotIcon size={14} className="text-ok" aria-label="Recording" />}
                     {p.captions && <CaptionsIcon size={14} className="text-muted" />}
                     {p.mic ? <MicIcon size={14} className="text-muted" /> : <MicOffIcon size={14} className="text-err" />}
                     {sharer?.id === me.id && p.id !== me.id && granted.includes(p.id) && (
@@ -309,13 +425,35 @@ export default function MeetPage() {
               </div>
             )}
             {panel === "chat" && info.conv && (
-              <div className="flex min-h-0 flex-1">
-                <Thread id={info.conv.id} onBack={() => setPanel(null)} onChanged={() => {}} />
+              <div className="flex min-h-0 min-w-0 flex-1">
+                <Thread id={info.conv.id} onBack={() => setPanel(null)} onChanged={() => {}} embedded />
               </div>
             )}
             {panel === "notes" && (
               <div className="min-h-0 flex-1 overflow-y-auto">
-                <MeetingPlan id={id} title={info.title} transcriptCount={info.transcriptCount} compact />
+                <div className="space-y-2 border-b border-line p-3">
+                  <AgentSwitch
+                    icon={CircleDotIcon}
+                    title="My recorder"
+                    hint={m.recordingOn ? (m.mic ? "Recording your voice. Stop to build your schedule." : "Paused while you're muted.") : "Record your voice so your agent can plan your work."}
+                    on={m.recordingOn}
+                    onLabel={m.mic ? "Active" : "Paused"}
+                    onToggle={() => (m.recordingOn ? stopRecording() : startRecording())}
+                  />
+                  <AgentSwitch
+                    icon={ScrollTextIcon}
+                    title="Meeting notetaker"
+                    hint={
+                      info.isHost
+                        ? "Writes notes for everyone and asks people to share their voice. Everyone is told."
+                        : `Turned on by the host${info.host ? ` (${info.host.name.split(" ")[0]})` : ""}. Notes are shared with everyone.`
+                    }
+                    on={info.notetaker}
+                    onLabel="On"
+                    onToggle={info.isHost ? () => void setNotetaker(!info.notetaker) : undefined}
+                  />
+                </div>
+                <MeetingPlan id={id} title={info.title} transcriptCount={info.transcriptCount} compact autoBuild={autoPlan} onAutoStarted={() => setAutoPlan(false)} />
                 <MeetingNotes id={id} info={info} onChanged={(n) => setInfo({ ...info, notes: n })} compact />
               </div>
             )}
@@ -325,8 +463,14 @@ export default function MeetPage() {
 
       {/* controls */}
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-        <RoundBtn on={m.mic} onClick={() => m.setMic(!m.mic)} icon={m.mic ? MicIcon : MicOffIcon} label={m.mic ? "Mute" : "Unmute"} disabled={!m.local} />
-        <RoundBtn on={m.cam} onClick={() => m.setCam(!m.cam)} icon={m.cam ? VideoIcon : VideoOffIcon} label={m.cam ? "Stop video" : "Start video"} disabled={!m.local?.getVideoTracks().length} />
+        <RoundBtn on={m.mic} onClick={() => void toggleDevice("mic")} icon={m.mic ? MicIcon : MicOffIcon} label={m.mic ? "Mute" : "Unmute"} />
+        <RoundBtn
+          on={m.cam}
+          onClick={() => void toggleDevice("cam")}
+          icon={m.cam ? VideoIcon : VideoOffIcon}
+          label={m.cam ? "Stop video" : "Start video"}
+          disabled={Boolean(m.local) && !m.local?.getVideoTracks().length}
+        />
         <RoundBtn on={!iShare} onClick={() => void m.shareScreen()} icon={MonitorUpIcon} label={iShare ? "Stop sharing" : "Share screen"} highlight={iShare} disabled={Boolean(sharer && !iShare)} />
         <RoundBtn on={!m.hand} onClick={() => m.setHand(!m.hand)} icon={HandIcon} label={m.hand ? "Lower hand" : "Raise hand"} highlight={m.hand} />
         <RoundBtn
@@ -340,30 +484,27 @@ export default function MeetPage() {
           label={m.captionsOn ? "Captions off" : "Captions on (shares your speech as text)"}
           highlight={m.captionsOn}
         />
+        <RecordBtn active={m.recordingOn} muted={!m.mic} onClick={() => (m.recordingOn ? stopRecording() : startRecording())} />
         <span className="mx-1 h-8 w-px bg-line" />
         <RoundBtn on onClick={() => setPanel(panel === "people" ? null : "people")} icon={UsersIcon} label="People" highlight={panel === "people"} badge={info.participants.length} />
         {info.conv && <RoundBtn on onClick={() => setPanel(panel === "chat" ? null : "chat")} icon={MessageSquareIcon} label="Chat" highlight={panel === "chat"} />}
-        <RoundBtn on onClick={() => setPanel(panel === "notes" ? null : "notes")} icon={ScrollTextIcon} label="AI agent & notes" highlight={panel === "notes"} />
-        {info.isHost && (
-          <RoundBtn
-            on={!info.notetaker}
-            onClick={async () => {
-              const next = !info.notetaker;
-              await api(`/api/meetings/${id}`, { method: "PATCH", body: { notetaker: next } }).catch((e) => toast(e.message));
-              setInfo({ ...info, notetaker: next });
-              // the agent can only hear people who share captions — start with the host
-              if (next && !m.captionsOn && captionsSupported) {
-                m.setCaptionsOn(true);
-                toast("AI agent on — your captions are on too. Everyone is asked to share theirs.");
-              }
-            }}
-            icon={BotIcon}
-            label={info.notetaker ? "Turn off AI notetaker" : "Turn on AI notetaker (everyone is told)"}
-            highlight={info.notetaker}
-          />
-        )}
+        <RoundBtn
+          on
+          onClick={() => setPanel(panel === "notes" ? null : "notes")}
+          icon={BotIcon}
+          label="AI agent: recorder, notetaker, work plan and notes"
+          highlight={panel === "notes"}
+          dot={info.notetaker || m.recordingOn}
+        />
+        <RoundBtn
+          on
+          onClick={() => toggleFullscreen(callRef.current)}
+          icon={fullscreen === callRef.current && fullscreen ? Minimize2Icon : Maximize2Icon}
+          label={fullscreen === callRef.current && fullscreen ? "Exit full screen (Esc)" : "Full screen"}
+          highlight={Boolean(fullscreen) && fullscreen === callRef.current}
+        />
         <span className="mx-1 h-8 w-px bg-line" />
-        <button className="flex h-11 items-center gap-2 rounded-full bg-err px-5 text-[13.5px] font-semibold text-white hover:opacity-90" onClick={() => (m.leave(), router.push(info.conv ? chatHref(info.conv) : "/chat"))}>
+        <button className="flex h-11 items-center gap-2 rounded-full bg-err px-5 text-[13.5px] font-semibold text-white hover:opacity-90" onClick={() => (leaveCall(), router.push(info.conv ? chatHref(info.conv) : "/chat"))}>
           <PhoneOffIcon size={16} /> Leave
         </button>
         {info.isHost && (
@@ -372,6 +513,7 @@ export default function MeetPage() {
             onClick={async () => {
               if (!confirm("End the meeting for everyone?")) return;
               await api(`/api/meetings/${id}`, { method: "PATCH", body: { end: true } }).catch(() => {});
+              if (m.recordingOn) setAutoPlan(true);
               m.leave();
               setPanel("notes");
             }}
@@ -386,6 +528,137 @@ export default function MeetPage() {
 
 const chatHref = (c: { id: string; type: string; communitySlug: string | null }) => (c.type === "channel" && c.communitySlug ? `/communities/${c.communitySlug}?ch=${c.id}` : `/chat?c=${c.id}`);
 
+/** Lobby choice: join with this device on or off (remembered for next time). */
+function AvChip({
+  on,
+  onIcon: OnIcon,
+  offIcon: OffIcon,
+  label,
+  onClick,
+}: {
+  on: boolean;
+  onIcon: React.ComponentType<{ size?: number }>;
+  offIcon: React.ComponentType<{ size?: number }>;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={on}
+      title={`Click to join with the ${label.toLowerCase()} ${on ? "off" : "on"}`}
+      className={`flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-semibold transition-colors ${
+        on ? "border-ok/40 bg-ok/10 text-ok" : "border-err/40 bg-err/10 text-err"
+      }`}
+    >
+      {on ? <OnIcon size={13} /> : <OffIcon size={13} />} {label} {on ? "on" : "off"}
+    </button>
+  );
+}
+
+/** One AI agent feature with its state and an on/off switch (no switch when `onToggle` is missing). */
+function AgentSwitch({
+  icon: Icon,
+  title,
+  hint,
+  on,
+  onLabel,
+  onToggle,
+}: {
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  title: string;
+  hint: string;
+  on: boolean;
+  onLabel: string;
+  onToggle?: () => void;
+}) {
+  return (
+    <div className="flex items-start gap-2.5 rounded-xl border border-line bg-panel-2 p-2.5">
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${on ? "bg-ok/12 text-ok" : "bg-hover text-muted"}`}>
+        <Icon size={15} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-[13px] font-semibold">
+          {title}
+          <span className={`rounded-full px-1.5 py-px text-[10.5px] font-semibold ${on ? "bg-ok/12 text-ok" : "bg-hover text-muted"}`}>{on ? onLabel : "Off"}</span>
+        </span>
+        <span className="mt-0.5 block text-[11.5px] leading-snug text-muted">{hint}</span>
+      </span>
+      {onToggle && (
+        <button
+          role="switch"
+          aria-checked={on}
+          aria-label={`${title}: ${on ? "turn off" : "turn on"}`}
+          onClick={onToggle}
+          className={`relative mt-1 h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-ok" : "bg-line-strong"}`}
+        >
+          <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-0.5"}`} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The element that is full screen right now (or null), kept in sync with Esc and the browser's own controls. */
+function useFullscreen() {
+  const [el, setEl] = useState<Element | null>(null);
+  useEffect(() => {
+    const sync = () => setEl(document.fullscreenElement);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  return el;
+}
+
+/** Make `el` full screen; if it already is, go back to the normal size. */
+function toggleFullscreen(el: HTMLElement | null) {
+  if (!el) return;
+  if (document.fullscreenElement === el) void document.exitFullscreen().catch(() => {});
+  else if (!document.fullscreenEnabled) toast("Full screen isn't available in this browser.");
+  else void el.requestFullscreen().catch(() => toast("Couldn't switch to full screen."));
+}
+
+function StageBtn({ onClick, icon: Icon, label }: { onClick: () => void; icon: React.ComponentType<{ size?: number }>; label: string }) {
+  return (
+    <button
+      onClick={(e) => (e.stopPropagation(), onClick())}
+      title={label}
+      aria-label={label}
+      className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/60 text-white transition-colors hover:bg-black/80"
+    >
+      <Icon size={15} />
+    </button>
+  );
+}
+
+/** The AI agent's recorder: a fixed-size pill that always says whether it is active. */
+function RecordBtn({ active, muted, onClick }: { active: boolean; muted: boolean; onClick: () => void }) {
+  const state = !active ? "Off" : muted ? "Paused" : "Active";
+  const label = active ? "Stop recording (your agent then builds your schedule)" : "Record for my AI agent (everyone is told)";
+  return (
+    <button
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      className={`flex h-11 w-[168px] shrink-0 items-center gap-2 rounded-full border px-3 transition-colors ${
+        active ? "border-ok bg-ok/12 text-ok" : "border-line bg-panel hover:bg-hover"
+      }`}
+    >
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${active ? "bg-ok text-white" : "bg-hover text-muted"}`}>
+        {active && !muted ? <MicIcon size={15} /> : <MicOffIcon size={15} />}
+      </span>
+      <span className="min-w-0 flex-1 text-left leading-tight">
+        <span className="block truncate text-[12px] font-semibold text-fg">Agent recorder</span>
+        <span className="flex items-center gap-1 text-[11px] font-medium">
+          <span className={`h-1.5 w-1.5 rounded-full ${state === "Active" ? "animate-pulse bg-ok" : state === "Paused" ? "bg-warn" : "bg-faint"}`} />
+          <span className={state === "Active" ? "text-ok" : state === "Paused" ? "text-warn" : "text-muted"}>{state}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
 function RoundBtn({
   on,
   onClick,
@@ -394,6 +667,7 @@ function RoundBtn({
   highlight,
   disabled,
   badge,
+  dot,
 }: {
   on: boolean;
   onClick: () => void;
@@ -402,6 +676,8 @@ function RoundBtn({
   highlight?: boolean;
   disabled?: boolean;
   badge?: number;
+  /** Small green dot: something in this feature is running. */
+  dot?: boolean;
 }) {
   return (
     <button
@@ -415,6 +691,7 @@ function RoundBtn({
     >
       <Icon size={18} />
       {badge ? <span className="absolute -right-1 -top-1 rounded-full bg-fg px-1.5 text-[10px] font-bold text-bg">{badge}</span> : null}
+      {dot ? <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-panel bg-ok" /> : null}
     </button>
   );
 }
