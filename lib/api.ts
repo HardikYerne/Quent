@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; keepalive?: boolean } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const res = await fetch(path, {
     method: opts.method ?? (opts.body === undefined ? "GET" : "POST"),
     headers: opts.body === undefined ? undefined : { "Content-Type": "application/json" },
@@ -18,6 +18,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     credentials: "same-origin",
     cache: "no-store",
     keepalive: opts.keepalive,
+    signal: opts.signal,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `Request failed (${res.status})`);

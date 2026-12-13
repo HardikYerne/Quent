@@ -65,6 +65,7 @@ type Peer = {
 };
 
 const AV_KEY = "quant:meet-av";
+const VIDEO: MediaTrackConstraints = { width: 1280, height: 720 };
 
 export function useMeeting(id: string, me: string | undefined) {
   const [info, setInfo] = useState<MeetingInfo | null>(null);
@@ -99,10 +100,14 @@ export function useMeeting(id: string, me: string | undefined) {
 
   /* ---------- local media ---------- */
 
+  /**
+   * Start the mic, and the camera only if it's on: a camera that's off is never captured
+   * (it's started when you turn it on, and stopped — light off — when you turn it off).
+   */
   const startMedia = useCallback(async () => {
     let s: MediaStream | null = null;
     try {
-      s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: { width: 1280, height: 720 } });
+      s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: st.current.cam ? VIDEO : false });
     } catch {
       try {
         s = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -138,8 +143,32 @@ export function useMeeting(id: string, me: string | undefined) {
   useEffect(() => {
     local?.getAudioTracks().forEach((t) => (t.enabled = mic));
   }, [local, mic]);
+  // Camera on → capture it now; camera off → stop it, so nothing is recorded and its light goes out.
+  // A new stream object makes the peers pick up the change (see "keep senders in sync").
   useEffect(() => {
-    local?.getVideoTracks().forEach((t) => (t.enabled = cam));
+    if (!local) return;
+    const live = local.getVideoTracks().filter((t) => t.readyState === "live");
+    if (cam && live.length === 0) {
+      let cancelled = false;
+      navigator.mediaDevices.getUserMedia({ video: VIDEO }).then(
+        (v) => {
+          if (cancelled) return v.getTracks().forEach((t) => t.stop());
+          setLocal(new MediaStream([...local.getAudioTracks(), ...v.getVideoTracks()]));
+        },
+        () => {
+          if (cancelled) return;
+          setCam(false);
+          setError("Couldn't turn on the camera. Check that it's connected and allowed for this site.");
+        },
+      );
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!cam && live.length) {
+      live.forEach((t) => t.stop());
+      setLocal(new MediaStream(local.getAudioTracks()));
+    }
   }, [local, cam]);
 
   /* ---------- peers ---------- */

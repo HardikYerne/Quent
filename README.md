@@ -58,6 +58,7 @@ Quant is multi-user: each person signs in, their data is stored in **MongoDB**, 
 | `APP_URL` | `http://localhost:3000` locally, your domain in production. |
 | `GOOGLE_CLIENT_ID/SECRET` | Google Cloud → Credentials → OAuth client (Web). Redirect URI: `APP_URL/api/auth/google/callback`. |
 | `GITHUB_CLIENT_ID/SECRET` | GitHub → Settings → Developer settings → OAuth Apps. Callback: `APP_URL/api/auth/github/callback`. |
+| `CODE_RUNNER_URL`, `CODE_RUNNER_TOKEN` | Optional. A self-hosted [Piston](https://github.com/engineer-man/piston) (`docker run --privileged -dit -p 2000:2000 --name piston_api ghcr.io/engineer-man/piston`, then install the languages you want with Piston's `ppman`, see its README; set `CODE_RUNNER_URL=http://<host>:2000`) so code rooms can run Java, C, C++, Go, Rust and more. Python, SQL, TypeScript and web projects run in the browser without it. |
 
 On Vercel, add the same variables under Project → Settings → Environment Variables.
 

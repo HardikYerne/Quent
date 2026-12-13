@@ -102,7 +102,7 @@ export default function MeetPage() {
     return (
       <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8 lg:grid-cols-[1.3fr_1fr]">
         <div className="relative aspect-video overflow-hidden rounded-2xl border border-line bg-black">
-          {m.local && m.cam ? (
+          {m.local && m.cam && m.local.getVideoTracks().length > 0 ? (
             <Video stream={m.local} muted mirror />
           ) : (
             <div className="flex h-full items-center justify-center">
@@ -373,7 +373,7 @@ export default function MeetPage() {
           )}
 
           <div className={`grid min-h-0 flex-1 gap-3 ${sharer ? "auto-cols-[minmax(180px,1fr)] grid-flow-col" : others.length === 0 ? "grid-cols-1" : others.length < 2 ? "md:grid-cols-2" : others.length < 4 ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-3"}`}>
-            <Tile name={`${me.name} (you)`} user={me} stream={m.local} mirror muted on={m.cam && Boolean(m.local)} mic={m.mic} hand={m.hand} />
+            <Tile name={`${me.name} (you)`} user={me} stream={m.local} mirror muted on={m.cam && Boolean(m.local?.getVideoTracks().length)} mic={m.mic} hand={m.hand} />
             {others.map((p) => (
               <RemoteTile key={p.id} p={p} stream={m.remotes[p.id]?.cam ?? null} state={m.remotes[p.id]?.state} />
             ))}
@@ -468,8 +468,7 @@ export default function MeetPage() {
           on={m.cam}
           onClick={() => void toggleDevice("cam")}
           icon={m.cam ? VideoIcon : VideoOffIcon}
-          label={m.cam ? "Stop video" : "Start video"}
-          disabled={Boolean(m.local) && !m.local?.getVideoTracks().length}
+          label={m.cam ? "Turn camera off" : "Turn camera on"}
         />
         <RoundBtn on={!iShare} onClick={() => void m.shareScreen()} icon={MonitorUpIcon} label={iShare ? "Stop sharing" : "Share screen"} highlight={iShare} disabled={Boolean(sharer && !iShare)} />
         <RoundBtn on={!m.hand} onClick={() => m.setHand(!m.hand)} icon={HandIcon} label={m.hand ? "Lower hand" : "Raise hand"} highlight={m.hand} />

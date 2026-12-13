@@ -19,7 +19,9 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Y from "yjs";
+import { ConsoleRun } from "@/components/code/ConsoleRun";
 import { buildRunnable, download, zipFiles, type LogLine } from "@/components/code/files";
+import { runTarget } from "@/components/code/run";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { TEMPLATE_LABELS, useRoom, type RoomInfo } from "@/lib/room";
@@ -54,11 +56,19 @@ export default function CodeRoomPage() {
   const [autoRun, setAutoRun] = useState(true);
   const [vscode, setVscode] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  /** Toolbar Run for console projects (Python, Java, C++…): the output panel listens to this. */
+  const [consoleSignal, setConsoleSignal] = useState(0);
+  /** Whether this server has a code runner for compiled languages (null while checking). */
+  const [serverRunner, setServerRunner] = useState<boolean | null>(null);
 
   useEffect(() => {
     api<{ room: RoomInfo }>(`/api/rooms/${id}`)
       .then((r) => setInfo(r.room))
       .catch((e: Error) => setLoadError(e.message));
+    api<{ server: boolean }>(`/api/rooms/${id}/run`).then(
+      (r) => setServerRunner(r.server),
+      () => setServerRunner(false),
+    );
   }, [id]);
 
   // file list
@@ -88,9 +98,16 @@ export default function CodeRoomPage() {
   }, [room.awareness, room.doc]);
 
   const snapshot = () => Object.fromEntries([...files.entries()].map(([n, t]) => [n, t.toString()]));
-  const runnable = room.ready && names.length > 0 && buildRunnable(snapshot(), active ?? "") !== null;
+  const target = useMemo(() => runTarget(names, active), [names, active]);
+  const runnable = room.ready && target.kind === "web" && buildRunnable(snapshot(), active ?? "") !== null;
+  const canRun = room.ready && (runnable || (target.kind === "console" && (target.lang.mode === "browser" || serverRunner !== false)));
 
   const run = () => {
+    if (target.kind === "console") {
+      setShowRun(true);
+      setConsoleSignal((n) => n + 1);
+      return;
+    }
     const p = buildRunnable(snapshot(), active ?? "");
     setLogs([]);
     setPage(p);
@@ -218,7 +235,12 @@ export default function CodeRoomPage() {
           {peers.length > 5 && <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-panel bg-hover text-[10.5px] font-semibold">+{peers.length - 5}</span>}
         </div>
 
-        <button className="btn h-8 px-2.5 text-[12.5px]" disabled={!runnable} onClick={run} title={runnable ? "Run" : "This project runs on your computer: download it or open it in VS Code"}>
+        <button
+          className="btn h-8 px-2.5 text-[12.5px]"
+          disabled={!canRun}
+          onClick={run}
+          title={canRun ? (target.kind === "console" ? `Run ${target.entry}` : "Run") : "This project runs on your computer: download it or open it in VS Code"}
+        >
           <PlayIcon size={14} /> <span className="max-sm:hidden">Run</span>
         </button>
         <button className="icon-btn" onClick={() => setShowRun((v) => !v)} aria-label={showRun ? "Hide preview" : "Show preview"} title={showRun ? "Hide preview" : "Show preview"}>
@@ -295,13 +317,27 @@ export default function CodeRoomPage() {
         {/* preview + console */}
         {showRun && (
           <div className="flex min-h-0 min-w-0 flex-col border-line max-lg:border-t lg:border-l">
-            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-[12px]">
-              <span className="font-semibold">Preview</span>
-              <label className="ml-auto flex items-center gap-1.5 text-muted">
-                <input type="checkbox" checked={autoRun} onChange={(e) => setAutoRun(e.target.checked)} /> Auto-run
-              </label>
-            </div>
-            {runnable ? (
+            {target.kind !== "console" && (
+              <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-[12px]">
+                <span className="font-semibold">Preview</span>
+                <label className="ml-auto flex items-center gap-1.5 text-muted">
+                  <input type="checkbox" checked={autoRun} onChange={(e) => setAutoRun(e.target.checked)} /> Auto-run
+                </label>
+              </div>
+            )}
+            {target.kind === "console" ? (
+              <ConsoleRun
+                key={target.entry}
+                roomId={id}
+                entry={target.entry}
+                lang={target.lang}
+                getFiles={snapshot}
+                runSignal={consoleSignal}
+                serverAvailable={serverRunner}
+                onDownload={() => download(zipFiles(snapshot()), `${slug(info?.title ?? "project")}.zip`)}
+                onVscode={() => setVscode(true)}
+              />
+            ) : runnable ? (
               <>
                 <iframe
                   key={runKey}
@@ -336,7 +372,7 @@ export default function CodeRoomPage() {
                 <div className="max-w-xs">
                   <p className="text-[13.5px] font-semibold">Runs on your computer</p>
                   <p className="mt-1 text-[12.5px] text-muted">
-                    The browser preview runs HTML, CSS and JavaScript. For this project, download it or open it in VS Code to run it.
+                    Open a code file to run it: web pages, JavaScript, TypeScript, Python and SQL run in the browser; Java, C, C++, Go, Rust and more run on the code runner. Files like this one can be downloaded or opened in VS Code.
                   </p>
                   <div className="mt-3 flex justify-center gap-2">
                     <button className="btn h-8 text-[12.5px]" onClick={() => download(zipFiles(snapshot()), `${slug(info?.title ?? "project")}.zip`)}>

@@ -1,0 +1,185 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Quant code runner</title>
+    <!--
+      Runs code-room files in the browser: Python (Pyodide), SQL (SQLite via sql.js) and TypeScript.
+      Loaded by the code room in an iframe sandboxed with only allow-scripts, so it has an opaque origin:
+      no access to Quant's cookies, storage or pages. It talks to the room only through postMessage.
+      Runtimes are fetched once from jsDelivr (pinned versions) and kept for the next runs.
+    -->
+  </head>
+  <body>
+    <script>
+      (function () {
+        "use strict";
+        var PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
+        var SQLJS = "https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/";
+        var TYPESCRIPT = "https://cdn.jsdelivr.net/npm/typescript@5.8.3/lib/typescript.js";
+        var parentWin = window.parent;
+        var current = 0;
+
+        function post(id, type, text) {
+          parentWin.postMessage({ __quantRunner: 1, id: id, type: type, text: text == null ? "" : String(text) }, "*");
+        }
+        function loadScript(src) {
+          return new Promise(function (resolve, reject) {
+            var s = document.createElement("script");
+            s.src = src;
+            s.crossOrigin = "anonymous";
+            s.onload = resolve;
+            s.onerror = function () {
+              reject(new Error("Couldn't download the runtime (" + src.split("/").slice(0, 6).join("/") + "). Check your connection."));
+            };
+            document.head.appendChild(s);
+          });
+        }
+        function fmt(a) {
+          if (a instanceof Error) return a.name + ": " + a.message;
+          if (typeof a === "object" && a !== null) {
+            try { return JSON.stringify(a, null, 1); } catch (e) { return String(a); }
+          }
+          return String(a);
+        }
+
+        /* ---------------- Python ---------------- */
+        var pyReady = null;
+        function getPython(id) {
+          if (!pyReady) {
+            post(id, "status", "Loading Python (first run takes a few seconds)…");
+            pyReady = loadScript(PYODIDE + "pyodide.js").then(function () {
+              return window.loadPyodide({ indexURL: PYODIDE });
+            });
+            pyReady.catch(function () { pyReady = null; });
+          }
+          return pyReady;
+        }
+        function runPython(id, files, entry, stdin) {
+          return getPython(id).then(function (py) {
+            var dir = "/home/pyodide/project";
+            var FS = py.FS;
+            // fresh copy of the room's files, so modules can import each other
+            try { py.runPython("import shutil, os\nif os.path.isdir('" + dir + "'): shutil.rmtree('" + dir + "')"); } catch (e) {}
+            FS.mkdirTree(dir);
+            Object.keys(files).forEach(function (name) {
+              var parts = name.split("/");
+              if (parts.length > 1) FS.mkdirTree(dir + "/" + parts.slice(0, -1).join("/"));
+              FS.writeFile(dir + "/" + name, files[name]);
+            });
+            var lines = (stdin || "").split("\n");
+            if (lines.length && lines[lines.length - 1] === "") lines.pop();
+            py.setStdin({ stdin: function () { return lines.length ? lines.shift() : undefined; } });
+            py.setStdout({ batched: function (s) { if (id === current) post(id, "out", s + "\n"); } });
+            py.setStderr({ batched: function (s) { if (id === current) post(id, "err", s + "\n"); } });
+            var code = Object.keys(files).filter(function (n) { return /\.py$/.test(n); }).map(function (n) { return files[n]; }).join("\n");
+            return py.loadPackagesFromImports(code, { messageCallback: function (m) { post(id, "status", m); } }).then(function () {
+              return py.runPythonAsync(
+                "import os, sys, runpy\n" +
+                "os.chdir(" + JSON.stringify(dir) + ")\n" +
+                "sys.path.insert(0, " + JSON.stringify(dir) + ")\n" +
+                // forget modules imported from the project on an earlier run, so edits are picked up
+                "for _m in [k for k, v in list(sys.modules.items()) if getattr(v, '__file__', '') and str(v.__file__).startswith(" + JSON.stringify(dir) + ")]:\n" +
+                "    del sys.modules[_m]\n" +
+                "sys.argv = [" + JSON.stringify(entry) + "]\n" +
+                "try:\n" +
+                "    runpy.run_path(" + JSON.stringify(entry) + ", run_name='__main__')\n" +
+                "finally:\n" +
+                "    sys.path.remove(" + JSON.stringify(dir) + ")\n"
+              );
+            });
+          });
+        }
+
+        /* ---------------- SQL ---------------- */
+        var sqlReady = null;
+        function getSql(id) {
+          if (!sqlReady) {
+            post(id, "status", "Loading SQLite…");
+            sqlReady = loadScript(SQLJS + "sql-wasm.js").then(function () {
+              return window.initSqlJs({ locateFile: function (f) { return SQLJS + f; } });
+            });
+            sqlReady.catch(function () { sqlReady = null; });
+          }
+          return sqlReady;
+        }
+        function table(res) {
+          var cols = res.columns;
+          var rows = res.values.map(function (r) { return r.map(function (v) { return v === null ? "NULL" : String(v); }); });
+          var w = cols.map(function (c, i) {
+            return Math.min(40, Math.max(c.length, rows.reduce(function (m, r) { return Math.max(m, r[i].length); }, 0)));
+          });
+          var cut = function (s, n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+          var line = function (cells) { return cells.map(function (c, i) { var t = cut(c, w[i]); return t + new Array(w[i] - t.length + 1).join(" "); }).join(" | "); };
+          var sep = w.map(function (n) { return new Array(n + 1).join("-"); }).join("-+-");
+          return [line(cols), sep].concat(rows.map(line)).join("\n") + "\n(" + rows.length + " row" + (rows.length === 1 ? "" : "s") + ")\n";
+        }
+        function runSql(id, files, entry) {
+          return getSql(id).then(function (SQL) {
+            var db = new SQL.Database();
+            try {
+              var results = db.exec(files[entry]);
+              if (!results.length) post(id, "out", "Done. " + db.getRowsModified() + " row(s) changed by the last statement; no query returned rows.\n");
+              results.forEach(function (r, i) { post(id, "out", (i ? "\n" : "") + table(r)); });
+            } finally {
+              db.close();
+            }
+          });
+        }
+
+        /* ---------------- TypeScript ---------------- */
+        var tsReady = null;
+        function runTypeScript(id, files, entry) {
+          if (!tsReady) {
+            post(id, "status", "Loading the TypeScript compiler…");
+            tsReady = loadScript(TYPESCRIPT);
+            tsReady.catch(function () { tsReady = null; });
+          }
+          return tsReady.then(function () {
+            var out = window.ts.transpileModule(files[entry], {
+              compilerOptions: { target: window.ts.ScriptTarget.ES2020, module: window.ts.ModuleKind.None, strict: false },
+              reportDiagnostics: true,
+              fileName: entry,
+            });
+            (out.diagnostics || []).forEach(function (d) {
+              post(id, "err", "TypeScript: " + window.ts.flattenDiagnosticMessageText(d.messageText, "\n") + "\n");
+            });
+            var log = function (type) { return function () { if (id === current) post(id, type, Array.prototype.map.call(arguments, fmt).join(" ") + "\n"); }; };
+            var fakeConsole = { log: log("out"), info: log("out"), debug: log("out"), warn: log("err"), error: log("err") };
+            var fn = new Function("console", '"use strict";\nreturn (async () => {\n' + out.outputText + "\n})();");
+            return fn(fakeConsole);
+          });
+        }
+
+        window.addEventListener("message", function (e) {
+          if (e.source !== parentWin) return;
+          var d = e.data || {};
+          if (d.__quantRunner !== 1 || d.type !== "run") return;
+          var id = (current = d.id);
+          var started = performance.now();
+          var files = d.files || {};
+          var job =
+            d.lang === "Python" ? runPython(id, files, d.entry, d.stdin) :
+            d.lang === "SQL" ? runSql(id, files, d.entry) :
+            d.lang === "TypeScript" ? runTypeScript(id, files, d.entry) :
+            Promise.reject(new Error(d.lang + " can't run in the browser."));
+          Promise.resolve(job).then(
+            function () { post(id, "done", Math.round(performance.now() - started)); },
+            function (err) {
+              // Python errors carry the full traceback; keep only the frames from the user's own files
+              var msg = (err && err.message ? err.message : String(err)).replace(/^PythonError: /, "");
+              var lines = msg.split("\n");
+              var last = -1;
+              lines.forEach(function (l, i) { if (l.indexOf('File "<frozen runpy>"') !== -1) last = i; });
+              if (last !== -1) msg = "Traceback (most recent call last):\n" + lines.slice(last + 1).join("\n");
+              post(id, "err", msg.replace(/\n+$/, "") + "\n");
+              post(id, "done", Math.round(performance.now() - started));
+            }
+          );
+        });
+
+        parentWin.postMessage({ __quantRunner: 1, type: "ready" }, "*");
+      })();
+    </script>
+  </body>
+</html>

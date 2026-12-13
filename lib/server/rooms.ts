@@ -41,7 +41,7 @@ export const TEMPLATES = {
   },
   python: {
     label: "Python",
-    files: { "main.py": `# Edit together, then download or open in VS Code to run locally.\ndef fib(n):\n    return n if n < 2 else fib(n - 1) + fib(n - 2)\n\nfor i in range(10):\n    print(i, fib(i))\n` },
+    files: { "main.py": `# Press Run: Python runs right in your browser. input() reads from the Input box.\ndef fib(n):\n    return n if n < 2 else fib(n - 1) + fib(n - 2)\n\nfor i in range(10):\n    print(i, fib(i))\n` },
   },
   java: {
     label: "Java",

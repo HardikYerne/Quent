@@ -12,11 +12,27 @@ const csp = [
   "media-src 'self' blob:",
   "font-src 'self' data:",
   `connect-src 'self' https://api.github.com${isDev ? " ws: wss:" : ""}`,
-  "frame-src https://www.youtube-nocookie.com",
+  // 'self': the sandboxed code runner (/runner.html) inside code rooms
+  "frame-src 'self' https://www.youtube-nocookie.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self' https://accounts.google.com https://github.com",
   "object-src 'none'",
+].join("; ");
+
+/**
+ * The code runner page: always loaded in an iframe sandboxed with only allow-scripts (opaque origin, no cookies).
+ * It may download pinned language runtimes from jsDelivr and run WebAssembly; nothing else.
+ */
+const runnerCsp = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
+  "connect-src https://cdn.jsdelivr.net",
+  "worker-src blob:",
+  "style-src 'unsafe-inline'",
+  "frame-ancestors 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
 ].join("; ");
 
 const nextConfig: NextConfig = {
@@ -33,6 +49,15 @@ const nextConfig: NextConfig = {
           // camera, mic and screen capture only for Quant itself (meetings); never for embedded frames
           { key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=()" },
           ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
+        ],
+      },
+      {
+        // later rules win for the same header: give the runner its own policy, framable only by Quant
+        source: "/runner.html",
+        headers: [
+          { key: "Content-Security-Policy", value: runnerCsp },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), display-capture=(), geolocation=(), payment=()" },
         ],
       },
     ];
