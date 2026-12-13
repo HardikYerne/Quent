@@ -2,6 +2,7 @@
 
 import { CalendarPlusIcon, CodeXmlIcon, VideoIcon, XIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NewRoomDialog } from "@/components/code/NewRoomDialog";
 import { api } from "@/lib/api";
@@ -12,10 +13,11 @@ import { toast } from "@/lib/ui";
 export function MeetingButtons({ convId, title }: { convId: string; title: string }) {
   const [scheduling, setScheduling] = useState(false);
   const [coding, setCoding] = useState(false);
+  const router = useRouter();
   async function start() {
     try {
       const r = await api<{ id: string }>("/api/meetings", { body: { conv: convId, title } });
-      window.open(`/meet/${r.id}`, "_blank", "noopener");
+      router.push(`/meet/${r.id}`);
     } catch (e) {
       toast((e as Error).message);
     }
@@ -32,7 +34,7 @@ export function MeetingButtons({ convId, title }: { convId: string; title: strin
         <CodeXmlIcon size={16} />
       </button>
       {scheduling && <ScheduleDialog convId={convId} onClose={() => setScheduling(false)} />}
-      {coding && <NewRoomDialog conv={convId} newTab onClose={() => setCoding(false)} />}
+      {coding && <NewRoomDialog conv={convId} onClose={() => setCoding(false)} />}
     </>
   );
 }
@@ -107,7 +109,7 @@ export function MeetingCard({ meeting, mine }: { meeting: { id: string; title: s
           </span>
         </span>
       </div>
-      <Link href={`/meet/${meeting.id}`} target="_blank" className="btn-primary mt-3 h-8 w-full justify-center text-[12.5px]">
+      <Link href={`/meet/${meeting.id}`} className="btn-primary mt-3 h-8 w-full justify-center text-[12.5px]">
         Join meeting
       </Link>
     </div>
@@ -127,7 +129,7 @@ export function RoomCard({ room }: { room: { id: string; title: string; tech: st
           <span className="block text-[12px] text-muted">Code room · {TEMPLATE_LABELS[room.tech ?? ""] ?? "Project"}</span>
         </span>
       </div>
-      <Link href={`/code/${room.id}`} target="_blank" className="btn-primary mt-3 h-8 w-full justify-center text-[12.5px]">
+      <Link href={`/code/${room.id}`} className="btn-primary mt-3 h-8 w-full justify-center text-[12.5px]">
         Open and code together
       </Link>
     </div>

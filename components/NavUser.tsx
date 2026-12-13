@@ -220,7 +220,7 @@ export function UserMenu() {
           <Link href="/about" className={item}>
             <InfoIcon size={15} className="text-muted" /> About Quant
           </Link>
-          <a href={REPO_URL} target="_blank" rel="noreferrer" className={item}>
+          <a href={REPO_URL} rel="noreferrer" className={item}>
             <GithubIcon size={15} className="text-muted" /> Source code
           </a>
           <button className={`${item} w-full text-err`} onClick={() => signOut()}>

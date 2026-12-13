@@ -102,7 +102,7 @@ function SafeLink({ href, children }: { href: string; children: ReactNode }) {
     );
   if (/^https?:\/\//.test(href))
     return (
-      <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="font-medium text-accent underline underline-offset-2">
+      <a href={href} rel="noopener noreferrer nofollow" className="font-medium text-accent underline underline-offset-2">
         {children}
       </a>
     );

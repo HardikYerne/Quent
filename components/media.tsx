@@ -139,7 +139,6 @@ export function GithubCard({ url }: { url: string }) {
   return (
     <a
       href={url}
-      target="_blank"
       rel="noreferrer"
       className="group flex items-start gap-3 rounded-xl border border-line bg-panel p-4 transition-all hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop"
     >
@@ -182,7 +181,6 @@ export function DeployCard({ url }: { url: string }) {
   return (
     <a
       href={url}
-      target="_blank"
       rel="noreferrer"
       className="group flex items-start gap-3 rounded-xl border border-line bg-panel p-4 transition-all hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop"
     >

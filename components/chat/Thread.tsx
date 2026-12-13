@@ -50,7 +50,7 @@ function Linkified({ text }: { text: string }) {
     <>
       {parts.map((p, i) =>
         /^https?:\/\//.test(p) ? (
-          <a key={i} href={p} target="_blank" rel="noreferrer noopener nofollow" className="break-all underline underline-offset-2">
+          <a key={i} href={p} rel="noreferrer noopener nofollow" className="break-all underline underline-offset-2">
             {p}
           </a>
         ) : (
@@ -395,7 +395,7 @@ function Bubble({
     body = (
       <div className="p-1.5">
         {m.file?.url ? (
-          <a href={m.file.url} target="_blank" rel="noreferrer">
+          <a href={m.file.url} rel="noreferrer">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={m.file.url} alt={m.file.name} className="max-h-80 rounded-xl object-contain" />
           </a>

@@ -385,7 +385,7 @@ function ContentView() {
                 <tr key={str(r._id ?? r.id) + i}>
                   <td className="max-w-[340px] px-4 py-3">
                     {type === "uploads" ? (
-                      <a href={str(r.url)} target="_blank" rel="noreferrer" className="flex items-center gap-2 hover:underline">
+                      <a href={str(r.url)} rel="noreferrer" className="flex items-center gap-2 hover:underline">
                         {str(r.type).startsWith("image/") ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={str(r.url)} alt="" className="h-9 w-12 rounded object-cover" />

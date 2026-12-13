@@ -21,7 +21,7 @@ const HINTS: Record<string, string> = {
  * Create a code room. With `conv`, a card is posted in that chat; with `community`, every member
  * of the community can open it. Without either, it's private until you share it.
  */
-export function NewRoomDialog({ conv, community, onClose, newTab }: { conv?: string; community?: string; onClose: () => void; newTab?: boolean }) {
+export function NewRoomDialog({ conv, community, onClose }: { conv?: string; community?: string; onClose: () => void }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [tech, setTech] = useState("web");
@@ -73,8 +73,7 @@ export function NewRoomDialog({ conv, community, onClose, newTab }: { conv?: str
               try {
                 const r = await api<{ id: string }>("/api/rooms", { body: { title, tech, conv, community } });
                 onClose();
-                if (newTab) window.open(`/code/${r.id}`, "_blank", "noopener");
-                else router.push(`/code/${r.id}`);
+                router.push(`/code/${r.id}`);
               } catch (e) {
                 toast((e as Error).message);
                 setBusy(false);

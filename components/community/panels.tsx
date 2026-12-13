@@ -371,7 +371,7 @@ export function CommunityExtras({ communityId }: { communityId: string; slug: st
             <span className="text-[11px] font-semibold uppercase tracking-wide text-faint">Meetings</span>
           </div>
           {meetings.map((m) => (
-            <Link key={m.id} href={`/meet/${m.id}`} target="_blank" className="flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1 text-[13px] text-muted hover:bg-hover hover:text-fg">
+            <Link key={m.id} href={`/meet/${m.id}`} className="flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1 text-[13px] text-muted hover:bg-hover hover:text-fg">
               <VideoIcon size={14} className={`shrink-0 ${m.live ? "text-ok" : ""}`} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{m.title}</span>

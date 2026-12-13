@@ -78,7 +78,7 @@ export default function PublicProjectPage() {
               </div>
             )}
             {e.demoUrl && (
-              <a href={e.demoUrl} target="_blank" rel="noreferrer noopener" className="panel mt-3 flex items-center gap-2 px-4 py-3 text-[13.5px] hover:border-accent">
+              <a href={e.demoUrl} rel="noreferrer noopener" className="panel mt-3 flex items-center gap-2 px-4 py-3 text-[13.5px] hover:border-accent">
                 <LinkIcon size={15} className="text-accent" /> {hostname(e.demoUrl)}
               </a>
             )}

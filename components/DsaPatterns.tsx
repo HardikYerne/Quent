@@ -129,7 +129,6 @@ export function DsaPatterns() {
                         <span className="w-12 shrink-0 text-faint tabular-nums">{x.id}.</span>
                         <a
                           href={x.url}
-                          target="_blank"
                           rel="noopener noreferrer"
                           className={`group flex min-w-0 flex-1 items-center gap-1.5 hover:text-accent ${isDone ? "text-muted line-through" : "font-medium"}`}
                         >

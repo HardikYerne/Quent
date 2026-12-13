@@ -127,7 +127,7 @@ export default function EntryPage() {
                 </AddLink>
               )}
               {entry.demoUrl && (
-                <a href={entry.demoUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-fg">
+                <a href={entry.demoUrl} rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-fg">
                   <LinkIcon size={13} /> {hostname(entry.demoUrl)}
                 </a>
               )}
