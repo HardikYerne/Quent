@@ -4,6 +4,7 @@ import { DownloadIcon, EraserIcon, KeyboardIcon, PlayIcon, SquareIcon } from "lu
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { Lang, RunResult } from "./run";
+import { runtimeAssets } from "./runtimeAssets";
 
 type Line = { kind: "out" | "err" | "status" | "info"; text: string };
 
@@ -38,10 +39,14 @@ export function ConsoleRun({
   const [stdin, setStdin] = useState("");
   const [showInput, setShowInput] = useState(false);
   const [runnerKey, setRunnerKey] = useState(0);
+  /** Browser languages: is the runtime loaded yet (it starts loading as soon as the file is open)? */
+  const [runtime, setRuntime] = useState<Record<string, { state: "loading" | "ready" | "error"; ms?: number }>>({});
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(false);
   const queued = useRef<Record<string, unknown> | null>(null);
   const runId = useRef(0);
+  /** Languages whose runtime files were handed to the current runner frame. */
+  const prepared = useRef<Record<string, Promise<void>>>({});
   const abort = useRef<AbortController | null>(null);
   const outRef = useRef<HTMLDivElement>(null);
   const blocked = lang.mode === "server" && serverAvailable === false;
@@ -63,8 +68,16 @@ export function ConsoleRun({
       if (!d || d.__quantRunner !== 1) return;
       if (d.type === "ready") {
         ready.current = true;
-        if (queued.current) frame.current.contentWindow?.postMessage(queued.current, "*");
+        prepared.current = {};
+        warmUp();
+        const q = queued.current;
         queued.current = null;
+        if (q) void send(q);
+        return;
+      }
+      if (d.type === "warm") {
+        const w = d as unknown as { lang: string; state: "ready" | "error"; ms?: number };
+        setRuntime((r) => ({ ...r, [w.lang]: { state: w.state, ms: w.ms } }));
         return;
       }
       if (d.id !== runId.current) return;
@@ -73,7 +86,39 @@ export function ConsoleRun({
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [add, finish]);
+
+  /** Ask the runner to load this file's language now, so pressing Run doesn't wait for the download. */
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  function warmUp() {
+    const l = langRef.current;
+    if (l.mode !== "browser" || !ready.current) return;
+    setRuntime((r) => (r[l.name]?.state === "ready" ? r : { ...r, [l.name]: { state: "loading" } }));
+    void send({ __quantRunner: 1, type: "warm", lang: l.name });
+  }
+  /**
+   * Hand the runner this language's runtime files first (downloaded here, into the browser's long-lived cache:
+   * the sandboxed runner's own cache doesn't survive a reload), then the message. Messages keep their order.
+   */
+  async function send(msg: Record<string, unknown>) {
+    const name = String(msg.lang);
+    if (!prepared.current[name]) {
+      prepared.current[name] = runtimeAssets(name).then((files) => {
+        if (files) frame.current?.contentWindow?.postMessage({ __quantRunner: 1, type: "assets", files }, "*");
+      });
+    }
+    const mine = prepared.current;
+    await prepared.current[name];
+    if (mine === prepared.current && ready.current) frame.current?.contentWindow?.postMessage(msg, "*");
+  }
+  // a different file: fresh output, and warm up its language (the runner itself stays loaded)
+  useEffect(() => {
+    setLines([]);
+    warmUp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry, lang.name]);
 
   useEffect(() => {
     outRef.current?.scrollTo({ top: outRef.current.scrollHeight });
@@ -87,7 +132,7 @@ export function ConsoleRun({
     setRunning(true);
     if (lang.mode === "browser") {
       const msg = { __quantRunner: 1, type: "run", id, lang: lang.name, entry, files, stdin };
-      if (ready.current) frame.current?.contentWindow?.postMessage(msg, "*");
+      if (ready.current) void send(msg);
       else queued.current = msg;
       return;
     }
@@ -111,6 +156,7 @@ export function ConsoleRun({
     runId.current++;
     if (lang.mode === "browser") {
       ready.current = false;
+      setRuntime({});
       setRunnerKey((k) => k + 1);
     } else abort.current?.abort();
     setRunning(false);
@@ -136,6 +182,15 @@ export function ConsoleRun({
         <span className="rounded-full bg-hover px-2 py-0.5 text-[11px] text-muted">
           {lang.name} · {lang.mode === "browser" ? "runs in your browser" : "runs on the code runner"}
         </span>
+        {lang.mode === "browser" && runtime[lang.name] && (
+          <span
+            className={`flex items-center gap-1 text-[11px] ${runtime[lang.name].state === "ready" ? "text-ok" : runtime[lang.name].state === "error" ? "text-err" : "text-muted"}`}
+            title={runtime[lang.name].ms ? `Loaded in ${(runtime[lang.name].ms! / 1000).toFixed(1)} s` : undefined}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${runtime[lang.name].state === "ready" ? "bg-ok" : runtime[lang.name].state === "error" ? "bg-err" : "animate-pulse bg-faint"}`} />
+            {runtime[lang.name].state === "ready" ? "Ready" : runtime[lang.name].state === "error" ? "Couldn't load" : `Loading ${lang.name}…`}
+          </span>
+        )}
         <span className="ml-auto flex items-center gap-1">
           <button className={`icon-btn h-7 w-7 ${showInput ? "bg-hover text-fg" : ""}`} onClick={() => setShowInput((v) => !v)} title="Program input (stdin)" aria-label="Program input">
             <KeyboardIcon size={13} />

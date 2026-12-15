@@ -11,7 +11,8 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob:",
   "font-src 'self' data:",
-  `connect-src 'self' https://api.github.com${isDev ? " ws: wss:" : ""}`,
+  // jsDelivr: the code room downloads the browser runner's language runtimes into the normal cache (components/code/runtimeAssets.ts)
+  `connect-src 'self' https://api.github.com https://cdn.jsdelivr.net${isDev ? " ws: wss:" : ""}`,
   // 'self': the sandboxed code runner (/runner.html) inside code rooms
   "frame-src 'self' https://www.youtube-nocookie.com",
   "frame-ancestors 'none'",
@@ -26,7 +27,7 @@ const csp = [
  */
 const runnerCsp = [
   "default-src 'none'",
-  "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
+  "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net",
   "connect-src https://cdn.jsdelivr.net",
   "worker-src blob:",
   "style-src 'unsafe-inline'",

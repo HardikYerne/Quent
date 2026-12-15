@@ -65,7 +65,8 @@ type Peer = {
 };
 
 const AV_KEY = "quant:meet-av";
-const VIDEO: MediaTrackConstraints = { width: 1280, height: 720 };
+/** Video constraints: the picked camera if any (ideal, so a camera that was unplugged falls back to the default). */
+const videoFor = (deviceId: string): MediaTrackConstraints => ({ width: 1280, height: 720, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) });
 
 export function useMeeting(id: string, me: string | undefined) {
   const [info, setInfo] = useState<MeetingInfo | null>(null);
@@ -76,6 +77,11 @@ export function useMeeting(id: string, me: string | undefined) {
   const [screen, setScreen] = useState<MediaStream | null>(null);
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(true);
+  /** The camera you picked (deviceId), remembered in this browser; "" = the browser's default. */
+  const [camId, setCamId] = useState("");
+  const camIdRef = useRef(camId);
+  camIdRef.current = camId;
+  const [cameras, setCameras] = useState<{ id: string; label: string }[]>([]);
   const [hand, setHand] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
   const [recordingOn, setRecordingOn] = useState(false);
@@ -107,7 +113,7 @@ export function useMeeting(id: string, me: string | undefined) {
   const startMedia = useCallback(async () => {
     let s: MediaStream | null = null;
     try {
-      s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: st.current.cam ? VIDEO : false });
+      s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: st.current.cam ? videoFor(camIdRef.current) : false });
     } catch {
       try {
         s = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -128,9 +134,23 @@ export function useMeeting(id: string, me: string | undefined) {
       const p = JSON.parse(localStorage.getItem(AV_KEY) ?? "null") as { mic?: unknown; cam?: unknown } | null;
       if (typeof p?.mic === "boolean") setMic(p.mic);
       if (typeof p?.cam === "boolean") setCam(p.cam);
+      if (typeof (p as { camId?: unknown } | null)?.camId === "string") setCamId((p as { camId: string }).camId);
     } catch {}
   }, []);
-  const saveAv = (next: { mic?: boolean; cam?: boolean }) => {
+
+  // Cameras on this device (names appear once the browser has camera permission).
+  const refreshCameras = useCallback(async () => {
+    try {
+      const all = await navigator.mediaDevices.enumerateDevices();
+      setCameras(all.filter((d) => d.kind === "videoinput" && d.deviceId).map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` })));
+    } catch {}
+  }, []);
+  useEffect(() => {
+    void refreshCameras();
+    navigator.mediaDevices?.addEventListener?.("devicechange", refreshCameras);
+    return () => navigator.mediaDevices?.removeEventListener?.("devicechange", refreshCameras);
+  }, [refreshCameras, local]);
+  const saveAv = (next: { mic?: boolean; cam?: boolean; camId?: string }) => {
     try {
       const prev = JSON.parse(localStorage.getItem(AV_KEY) ?? "{}") as Record<string, unknown>;
       localStorage.setItem(AV_KEY, JSON.stringify({ ...prev, ...next }));
@@ -139,6 +159,8 @@ export function useMeeting(id: string, me: string | undefined) {
   /** The user turning the mic / camera on or off: applied now, and remembered for the next meeting. */
   const setMicByUser = useCallback((v: boolean) => (setMic(v), saveAv({ mic: v })), []);
   const setCamByUser = useCallback((v: boolean) => (setCam(v), saveAv({ cam: v })), []);
+  /** Pick which camera to use; if the camera is on, it switches right away. */
+  const setCamDevice = useCallback((id: string) => (setCamId(id), saveAv({ camId: id })), []);
 
   useEffect(() => {
     local?.getAudioTracks().forEach((t) => (t.enabled = mic));
@@ -148,11 +170,14 @@ export function useMeeting(id: string, me: string | undefined) {
   useEffect(() => {
     if (!local) return;
     const live = local.getVideoTracks().filter((t) => t.readyState === "live");
-    if (cam && live.length === 0) {
+    // switch only to a camera that's actually connected (else the browser's fallback would loop)
+    const wrongCamera = Boolean(camId) && cameras.some((c) => c.id === camId) && live.length > 0 && live[0].getSettings().deviceId !== camId;
+    if (cam && (live.length === 0 || wrongCamera)) {
       let cancelled = false;
-      navigator.mediaDevices.getUserMedia({ video: VIDEO }).then(
+      navigator.mediaDevices.getUserMedia({ video: videoFor(camId) }).then(
         (v) => {
           if (cancelled) return v.getTracks().forEach((t) => t.stop());
+          live.forEach((t) => t.stop());
           setLocal(new MediaStream([...local.getAudioTracks(), ...v.getVideoTracks()]));
         },
         () => {
@@ -169,7 +194,7 @@ export function useMeeting(id: string, me: string | undefined) {
       live.forEach((t) => t.stop());
       setLocal(new MediaStream(local.getAudioTracks()));
     }
-  }, [local, cam]);
+  }, [local, cam, camId, cameras]);
 
   /* ---------- peers ---------- */
 
@@ -411,6 +436,9 @@ export function useMeeting(id: string, me: string | undefined) {
     setMic: setMicByUser,
     cam,
     setCam: setCamByUser,
+    cameras,
+    camId,
+    setCamDevice,
     hand,
     setHand,
     captionsOn,

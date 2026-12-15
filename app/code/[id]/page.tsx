@@ -327,7 +327,7 @@ export default function CodeRoomPage() {
             )}
             {target.kind === "console" ? (
               <ConsoleRun
-                key={target.entry}
+                key={target.lang.mode}
                 roomId={id}
                 entry={target.entry}
                 lang={target.lang}

@@ -59,6 +59,7 @@ export default function MeetPage() {
   const me = useMe();
   const router = useRouter();
   const m = useMeeting(id, me?.id);
+  const camBlank = useBlankCamera(m.cam ? m.local : null);
   const [loadErr, setLoadErr] = useState("");
   const [panel, setPanel] = useState<"people" | "chat" | "notes" | null>(null);
   const [assistMode, setAssistMode] = useState(false);
@@ -109,6 +110,7 @@ export default function MeetPage() {
               <Avatar user={me} size={96} />
             </div>
           )}
+          {camBlank && <CameraBlockedHint />}
           {!m.local && (m.mic || m.cam) && (
             <button className="btn absolute left-1/2 top-4 h-8 -translate-x-1/2 text-[12.5px]" onClick={() => void m.startMedia()}>
               <VideoIcon size={14} /> Preview camera &amp; mic
@@ -146,6 +148,11 @@ export default function MeetPage() {
             <AvChip on={m.mic} onIcon={MicIcon} offIcon={MicOffIcon} label="Mic" onClick={() => m.setMic(!m.mic)} />
             <AvChip on={m.cam} onIcon={VideoIcon} offIcon={VideoOffIcon} label="Camera" onClick={() => m.setCam(!m.cam)} />
           </p>
+          {m.cameras.length > 0 && (
+            <div className="mt-2 flex items-center gap-2 text-[12.5px] text-muted">
+              Camera <CameraPicker cameras={m.cameras} value={m.camId} onChange={m.setCamDevice} />
+            </div>
+          )}
           {m.error && <p className="mt-3 text-[12.5px] text-warn">{m.error}</p>}
           <div className="mt-6 flex flex-wrap gap-2">
             {ended && !info.isHost ? (
@@ -373,7 +380,7 @@ export default function MeetPage() {
           )}
 
           <div className={`grid min-h-0 flex-1 gap-3 ${sharer ? "auto-cols-[minmax(180px,1fr)] grid-flow-col" : others.length === 0 ? "grid-cols-1" : others.length < 2 ? "md:grid-cols-2" : others.length < 4 ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-3"}`}>
-            <Tile name={`${me.name} (you)`} user={me} stream={m.local} mirror muted on={m.cam && Boolean(m.local?.getVideoTracks().length)} mic={m.mic} hand={m.hand} />
+            <Tile name={`${me.name} (you)`} user={me} stream={m.local} mirror muted on={m.cam && Boolean(m.local?.getVideoTracks().length)} mic={m.mic} hand={m.hand} blocked={camBlank} />
             {others.map((p) => (
               <RemoteTile key={p.id} p={p} stream={m.remotes[p.id]?.cam ?? null} state={m.remotes[p.id]?.state} />
             ))}
@@ -470,6 +477,7 @@ export default function MeetPage() {
           icon={m.cam ? VideoIcon : VideoOffIcon}
           label={m.cam ? "Turn camera off" : "Turn camera on"}
         />
+        {m.cameras.length > 1 && <CameraPicker cameras={m.cameras} value={m.camId} onChange={m.setCamDevice} compact />}
         <RoundBtn on={!iShare} onClick={() => void m.shareScreen()} icon={MonitorUpIcon} label={iShare ? "Stop sharing" : "Share screen"} highlight={iShare} disabled={Boolean(sharer && !iShare)} />
         <RoundBtn on={!m.hand} onClick={() => m.setHand(!m.hand)} icon={HandIcon} label={m.hand ? "Lower hand" : "Raise hand"} highlight={m.hand} />
         <RoundBtn
@@ -526,6 +534,26 @@ export default function MeetPage() {
 }
 
 const chatHref = (c: { id: string; type: string; communitySlug: string | null }) => (c.type === "channel" && c.communitySlug ? `/communities/${c.communitySlug}?ch=${c.id}` : `/chat?c=${c.id}`);
+
+/** Which camera to use (when the computer has several, e.g. a built-in, an infrared or a virtual camera). */
+function CameraPicker({ cameras, value, onChange, compact }: { cameras: { id: string; label: string }[]; value: string; onChange: (id: string) => void; compact?: boolean }) {
+  return (
+    <select
+      aria-label="Camera"
+      title="Choose camera"
+      value={cameras.some((c) => c.id === value) ? value : ""}
+      onChange={(e) => onChange(e.target.value)}
+      className={`input cursor-pointer truncate py-0 text-[12.5px] ${compact ? "h-11 w-36 rounded-full" : "h-8 max-w-64 rounded-lg"}`}
+    >
+      <option value="">Default camera</option>
+      {cameras.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.label}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** Lobby choice: join with this device on or off (remembered for next time). */
 function AvChip({
@@ -705,6 +733,7 @@ function Tile({
   mirror,
   muted,
   status,
+  blocked,
 }: {
   name: string;
   user: { name: string; image?: string; username?: string };
@@ -715,6 +744,8 @@ function Tile({
   mirror?: boolean;
   muted?: boolean;
   status?: string;
+  /** Your own camera is sending a blank (blocked) picture. */
+  blocked?: boolean;
 }) {
   return (
     <div className="relative min-h-[140px] overflow-hidden rounded-2xl border border-line bg-[#111114]">
@@ -736,6 +767,7 @@ function Tile({
           <HandIcon size={16} />
         </span>
       )}
+      {on && blocked && <CameraBlockedHint />}
       {status && <span className="absolute left-2 top-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{status}</span>}
     </div>
   );
@@ -770,5 +802,59 @@ function Pointers({ pointers, allowed, nameOf }: { pointers: Record<string, Poin
           );
         })}
     </>
+  );
+}
+
+/**
+ * True while the camera sends a blank picture: one flat colour, like the grey "lock" image laptops send when their
+ * camera switch or privacy shutter is closed: mostly one colour and not changing at all (a real camera always has some
+ * noise, even facing a plain wall). Samples a tiny copy every 1.5 s.
+ */
+function useBlankCamera(stream: MediaStream | null) {
+  const [blank, setBlank] = useState(false);
+  const track = stream?.getVideoTracks()[0];
+  useEffect(() => {
+    setBlank(false);
+    if (!track || track.readyState !== "live") return;
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = new MediaStream([track]);
+    void video.play().catch(() => {});
+    const canvas = document.createElement("canvas");
+    canvas.width = 48;
+    canvas.height = 27;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    let flat = 0;
+    let prev: number[] | null = null;
+    const timer = window.setInterval(() => {
+      if (!ctx || video.readyState < 2) return;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const lum: number[] = [];
+      for (let i = 0; i < px.length; i += 4) lum.push((px[i] * 3 + px[i + 1] * 6 + px[i + 2]) / 10);
+      const mid = [...lum].sort((a, b) => a - b)[lum.length >> 1];
+      const same = lum.filter((v) => Math.abs(v - mid) < 10).length / lum.length;
+      // a real camera always has some sensor noise between frames; a placeholder image is frozen
+      const still = prev ? lum.reduce((d, v, i) => d + Math.abs(v - prev![i]), 0) / lum.length < 0.6 : false;
+      prev = lum;
+      // mostly one colour and frozen, two samples in a row = blocked
+      flat = same > 0.8 && still ? flat + 1 : 0;
+      setBlank(flat >= 2);
+    }, 1500);
+    return () => {
+      window.clearInterval(timer);
+      video.srcObject = null;
+    };
+  }, [track]);
+  return blank;
+}
+
+function CameraBlockedHint() {
+  return (
+    <div className="absolute inset-x-3 top-3 rounded-xl bg-black/75 px-3 py-2 text-[12px] leading-snug text-white">
+      <b>Your camera is sending a blank picture.</b> It&apos;s blocked on your computer: turn on the camera switch on the side of your laptop or open its privacy
+      shutter (some laptops use a camera key such as F8/F10), then turn the camera off and on here. Also check that no other app is using the camera.
+    </div>
   );
 }

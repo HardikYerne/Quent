@@ -7,7 +7,9 @@
       Runs code-room files in the browser: Python (Pyodide), SQL (SQLite via sql.js) and TypeScript.
       Loaded by the code room in an iframe sandboxed with only allow-scripts, so it has an opaque origin:
       no access to Quant's cookies, storage or pages. It talks to the room only through postMessage.
-      Runtimes are fetched once from jsDelivr (pinned versions) and kept for the next runs.
+      Runtimes (pinned versions on jsDelivr) are normally handed over by the room page, which keeps them in the
+      browser's cache: this frame's own cache is thrown away with it, because its origin is opaque. If they don't
+      arrive, the runner downloads them itself.
     -->
   </head>
   <body>
@@ -20,14 +22,28 @@
         var parentWin = window.parent;
         var current = 0;
 
+        /* Runtime files the room page sent (url -> bytes): served to the loaders below instead of downloading. */
+        var assets = {};
+        var netFetch = window.fetch.bind(window);
+        var TYPES = { wasm: "application/wasm", json: "application/json", zip: "application/zip", js: "text/javascript" };
+        window.fetch = function (input, init) {
+          var url = typeof input === "string" ? input : input && input.url ? input.url : String(input);
+          var buf = assets[url];
+          if (buf) return Promise.resolve(new Response(buf, { status: 200, headers: { "Content-Type": TYPES[url.split(".").pop()] || "application/octet-stream" } }));
+          return netFetch(input, init);
+        };
+
         function post(id, type, text) {
           parentWin.postMessage({ __quantRunner: 1, id: id, type: type, text: text == null ? "" : String(text) }, "*");
         }
         function loadScript(src) {
           return new Promise(function (resolve, reject) {
             var s = document.createElement("script");
-            s.src = src;
-            s.crossOrigin = "anonymous";
+            if (assets[src]) s.src = URL.createObjectURL(new Blob([assets[src]], { type: "text/javascript" }));
+            else {
+              s.src = src;
+              s.crossOrigin = "anonymous";
+            }
             s.onload = resolve;
             s.onerror = function () {
               reject(new Error("Couldn't download the runtime (" + src.split("/").slice(0, 6).join("/") + "). Check your connection."));
@@ -49,6 +65,9 @@
           if (!pyReady) {
             post(id, "status", "Loading Python (first run takes a few seconds)…");
             pyReady = loadScript(PYODIDE + "pyodide.js").then(function () {
+              // loading the engine script ourselves lets it come from the room page's copy (Pyodide skips it then)
+              return assets[PYODIDE + "pyodide.asm.js"] ? loadScript(PYODIDE + "pyodide.asm.js") : null;
+            }).then(function () {
               return window.loadPyodide({ indexURL: PYODIDE });
             });
             pyReady.catch(function () { pyReady = null; });
@@ -129,13 +148,16 @@
 
         /* ---------------- TypeScript ---------------- */
         var tsReady = null;
-        function runTypeScript(id, files, entry) {
+        function getTs(id) {
           if (!tsReady) {
             post(id, "status", "Loading the TypeScript compiler…");
             tsReady = loadScript(TYPESCRIPT);
             tsReady.catch(function () { tsReady = null; });
           }
-          return tsReady.then(function () {
+          return tsReady;
+        }
+        function runTypeScript(id, files, entry) {
+          return getTs(id).then(function () {
             var out = window.ts.transpileModule(files[entry], {
               compilerOptions: { target: window.ts.ScriptTarget.ES2020, module: window.ts.ModuleKind.None, strict: false },
               reportDiagnostics: true,
@@ -151,9 +173,25 @@
           });
         }
 
+        /* Warm-up: load a language as soon as the room opens one of its files, so Run starts at once. */
+        function warm(lang) {
+          var t = performance.now();
+          var job = lang === "Python" ? getPython(0) : lang === "SQL" ? getSql(0) : lang === "TypeScript" ? getTs(0) : null;
+          if (!job) return;
+          job.then(
+            function () { parentWin.postMessage({ __quantRunner: 1, type: "warm", lang: lang, state: "ready", ms: Math.round(performance.now() - t) }, "*"); },
+            function (err) { parentWin.postMessage({ __quantRunner: 1, type: "warm", lang: lang, state: "error", text: String(err && err.message || err) }, "*"); }
+          );
+        }
+
         window.addEventListener("message", function (e) {
           if (e.source !== parentWin) return;
           var d = e.data || {};
+          if (d.__quantRunner === 1 && d.type === "assets") {
+            Object.keys(d.files || {}).forEach(function (u) { if (d.files[u] instanceof ArrayBuffer) assets[u] = d.files[u]; });
+            return;
+          }
+          if (d.__quantRunner === 1 && d.type === "warm") return warm(d.lang);
           if (d.__quantRunner !== 1 || d.type !== "run") return;
           var id = (current = d.id);
           var started = performance.now();
