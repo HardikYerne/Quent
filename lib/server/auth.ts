@@ -260,5 +260,13 @@ export function publicView(u: UserDoc) {
 }
 
 export function appUrl(req: Request): string {
-  return (process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, "");
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim() || new URL(req.url).protocol.replace(":", "");
+  const here = host ? `${proto}://${host}` : new URL(req.url).origin;
+  const set = process.env.APP_URL?.trim().replace(/^["']|["']$/g, "");
+  const local = (u: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(u);
+  // An APP_URL copied from local development (http://localhost:3000) is ignored on the live site: otherwise
+  // Google would send people back to localhost after signing in.
+  if (!set || set === "[SENSITIVE]" || (local(set) && !local(here))) return here.replace(/\/$/, "");
+  return set.replace(/\/$/, "");
 }
