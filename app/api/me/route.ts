@@ -1,4 +1,5 @@
-import { getUser, handler, HttpError, requireUser, selfView, validUsername } from "@/lib/server/auth";
+import { cookies } from "next/headers";
+import { getUser, handler, SESSION_COOKIE, HttpError, requireUser, selfView, validUsername } from "@/lib/server/auth";
 import { deleteUserData } from "@/lib/server/account";
 import { removeBlobs } from "@/lib/server/blob";
 import { isReserved } from "@/lib/server/password";
@@ -8,6 +9,12 @@ import type { Privacy, UserDoc } from "@/lib/server/types";
 /** The signed-in user (or { user: null }). */
 export const GET = handler(async () => {
   const user = await getUser();
+  // A cookie for a session that no longer exists (expired, signed out elsewhere, another database) must go:
+  // the page gate only checks that the cookie is there, so it would bounce between / and /login forever.
+  if (!user) {
+    const jar = await cookies();
+    if (jar.has(SESSION_COOKIE)) jar.delete({ name: SESSION_COOKIE, path: "/" });
+  }
   return Response.json({ user: user ? selfView(user) : null }, { headers: { "Cache-Control": "no-store" } });
 });
 

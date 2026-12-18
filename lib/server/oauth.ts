@@ -41,6 +41,13 @@ export function startHandler(p: Provider) {
     if (!providerEnabled(p)) {
       return Response.redirect(`${appUrl(req)}/login?error=${p}_not_configured`, 302);
     }
+    // Google sends you back to APP_URL. Start there too, or the sign-in cookie set here (say on 127.0.0.1 or
+    // another port) isn't sent back to the callback and sign-in fails as "expired".
+    const here = new URL(req.url);
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+    if (!isProd && host && host !== new URL(appUrl(req)).host) {
+      return Response.redirect(`${appUrl(req)}${here.pathname}${here.search}`, 302);
+    }
     const state = randomToken(24);
     const verifier = randomToken(48);
     const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -86,23 +93,26 @@ async function profileFor(p: Provider, accessToken: string) {
 export function callbackHandler(p: Provider) {
   return async (req: Request): Promise<Response> => {
     const base = appUrl(req);
-    const fail = (code: string) => Response.redirect(`${base}/login?error=${code}`, 302);
+    const fail = (code: string, why = "") => {
+      console.warn(`[auth:${p}] sign-in failed: ${code}${why ? ` (${why})` : ""}`);
+      return Response.redirect(`${base}/login?error=${code}`, 302);
+    };
     try {
       const cfg = CONFIG[p];
       const params = new URL(req.url).searchParams;
       const jar = await cookies();
       const raw = jar.get(STATE_COOKIE)?.value;
       jar.delete({ name: STATE_COOKIE, path: "/api/auth" });
-      if (params.get("error")) return fail("cancelled");
+      if (params.get("error")) return fail("cancelled", params.get("error") ?? "");
       let saved: { p: string; state: string; verifier: string; next: string };
       try {
         saved = JSON.parse(raw ?? "");
       } catch {
-        return fail("expired");
+        return fail("expired", "no sign-in cookie: started on another address than APP_URL, took over 10 minutes, or the callback page was reloaded");
       }
       const state = params.get("state") ?? "";
       const code = params.get("code") ?? "";
-      if (saved.p !== p || !state || !safeEqual(state, saved.state) || !code) return fail("state");
+      if (saved.p !== p || !state || !safeEqual(state, saved.state) || !code) return fail("state", "state doesn't match the sign-in that was started");
 
       const tr = await fetch(cfg.token, {
         method: "POST",
@@ -117,7 +127,9 @@ export function callbackHandler(p: Provider) {
         }),
       });
       const tok = await tr.json().catch(() => ({}));
-      if (!tr.ok || !tok.access_token) return fail("token");
+      if (!tr.ok || !tok.access_token) {
+        return fail("token", `${tok.error ?? tr.status}${tok.error_description ? `: ${tok.error_description}` : ""}${tok.error === "invalid_grant" ? " — the code was already used (page reloaded?) or expired" : ""}`);
+      }
 
       const prof = await profileFor(p, tok.access_token);
       const db = await getDb();

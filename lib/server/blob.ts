@@ -6,34 +6,44 @@ import type { Db } from "mongodb";
 import { HttpError, randomToken } from "./auth";
 
 /**
- * Vercel Blob configuration.
- * Read the environment variable at runtime rather than caching it
- * when this module is first imported.
+ * Vercel Blob credentials, read at request time. Either:
+ * - a store ID (BLOB_STORE_ID, or <PREFIX>_BLOB_STORE_ID as Vercel names it for a store connected with a prefix).
+ *   The SDK signs in with Vercel OIDC: automatic on Vercel; locally it needs VERCEL_OIDC_TOKEN from `vercel env pull`
+ *   (that token expires after about 12 hours: pull again); or
+ * - a read-write token (BLOB_READ_WRITE_TOKEN, or <PREFIX>_BLOB_READ_WRITE_TOKEN), starting with vercel_blob_rw_.
  */
-function getBlobToken(): string {
-  // A Blob store connected in Vercel with a custom prefix names its token <PREFIX>_BLOB_READ_WRITE_TOKEN.
-  const names = [
-    "BLOB_READ_WRITE_TOKEN",
-    ...Object.keys(process.env).filter((k) => k.endsWith("_BLOB_READ_WRITE_TOKEN")).sort(),
-  ];
-  const clean = (v: string | undefined) => v?.trim().replace(/^["']|["']$/g, "").trim() ?? "";
-  const found = names.map((name) => ({ name, value: clean(process.env[name]) })).filter((t) => t.value);
-  const token = found.find((t) => t.value.startsWith("vercel_blob_rw_"));
+const clean = (v: string | undefined) => v?.trim().replace(/^["']|["']$/g, "").trim() ?? "";
+const envNamed = (suffix: string) =>
+  [suffix, ...Object.keys(process.env).filter((k) => k.endsWith(`_${suffix}`)).sort()]
+    .map((name) => ({ name, value: clean(process.env[name]) }))
+    .filter((t) => t.value);
 
-  if (token) return token.value;
+function blobAuth(): { token: string } | { storeId: string } {
+  const tokens = envNamed("BLOB_READ_WRITE_TOKEN");
+  const token = tokens.find((t) => t.value.startsWith("vercel_blob_rw_"));
+  if (token) return { token: token.value };
 
-  if (found.some((t) => t.value === "[SENSITIVE]")) {
+  const store = envNamed("BLOB_STORE_ID").find((t) => t.value.startsWith("store_"));
+  const onVercel = Boolean(process.env.VERCEL);
+  if (store && (onVercel || clean(process.env.VERCEL_OIDC_TOKEN))) return { storeId: store.value };
+
+  if (store) {
     throw new HttpError(
       503,
-      "File storage is not configured: BLOB_READ_WRITE_TOKEN holds the placeholder \"[SENSITIVE]\" (Vercel doesn't download sensitive values). Paste the real token from your Vercel Blob store."
+      "File storage: the Blob store ID is set, but there's no Vercel sign-in token on this computer. Run \"vercel env pull .env.local\" (it adds VERCEL_OIDC_TOKEN, valid for about 12 hours) and restart the server.",
     );
   }
-
+  if ([...tokens, ...envNamed("BLOB_STORE_ID")].some((t) => t.value === "[SENSITIVE]")) {
+    throw new HttpError(
+      503,
+      "File storage: the Blob setting holds the placeholder \"[SENSITIVE]\" (Vercel doesn't download sensitive values). Paste the real value from your Vercel Blob store.",
+    );
+  }
   throw new HttpError(
     503,
-    found.length
-      ? `File storage is not configured: ${found[0].name} isn't a Vercel Blob token (it should start with vercel_blob_rw_).`
-      : "File storage is not configured: BLOB_READ_WRITE_TOKEN is missing or empty on the server. Add it and restart the server (on Vercel: redeploy)."
+    tokens.length
+      ? `File storage: ${tokens[0].name} isn't a Vercel Blob token (it should start with vercel_blob_rw_).`
+      : "File storage is not configured: set BLOB_STORE_ID (store_…) or BLOB_READ_WRITE_TOKEN (vercel_blob_rw_…) on the server, then restart it (on Vercel: redeploy).",
   );
 }
 
@@ -232,7 +242,7 @@ export async function storeUpload(
   file: File,
   purpose: Purpose
 ) {
-  const token = getBlobToken();
+  const auth = blobAuth();
 
   if (file.size === 0) {
     throw new HttpError(400, "Empty file");
@@ -265,9 +275,17 @@ export async function storeUpload(
       access: "public",
       contentType: detected.type,
       addRandomSuffix: true,
-      token,
+      ...auth,
     }
-  );
+  ).catch((err: Error) => {
+    console.error("[blob] upload failed", err);
+    throw new HttpError(
+      502,
+      /private/i.test(err.message)
+        ? "File storage: this Blob store is private, but Quant needs a public store (images are shown by URL). Create a public Blob store in Vercel and use its ID."
+        : `File storage: upload failed (${err.message.slice(0, 160)}).`,
+    );
+  });
 
   const name =
     file.name.replace(/[^\w.\- ()]/g, "_").slice(0, 120) ||
@@ -329,9 +347,7 @@ export async function removeBlobs(
   if (!ours.length) return;
 
   try {
-    const token = getBlobToken();
-
-    await del(ours, { token });
+    await del(ours, blobAuth());
   } catch (err) {
     console.error("[blob] delete failed", err);
     return;
